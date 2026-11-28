@@ -243,7 +243,9 @@ def to_adaptive_card(b: dict, title: str, topics: list, sources: list, link: str
                  for i, o in enumerate(b["options"])]
         body += [_tb("OPTIONS TO TEST", size="Small", weight="Bolder", spacing="Medium"), {"type": "FactSet", "facts": facts}]
         if b.get("start_with"):
-            body.append(_tb(f"Start with: {b['start_with']}", spacing="Small", weight="Bolder"))
+            body.append(_tb(f"**Start with:** {b['start_with']}", spacing="Small"))
+        if b.get("decide_by"):
+            body.append(_tb(f"**How to decide:** {b['decide_by']}", spacing="Small"))
     if b.get("questions"):
         body.append(_tb("QUESTIONS FOR THE MEETING", size="Small", weight="Bolder", spacing="Medium"))
         body += [_tb(f"{i}. {q}", spacing="None") for i, q in enumerate(b["questions"], 1)]

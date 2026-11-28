@@ -331,6 +331,15 @@ and name it in based_on. Keep every text short: it must fit on one printed page.
 }
 
 
+def _drop_label(text: str, label: str) -> str:
+    """The layout already prints 'Start with:'; remove it when the model repeats it at the start."""
+    stripped = text.strip()
+    if stripped.lower().startswith(label):
+        rest = stripped[len(label):].lstrip(" :,-")
+        return rest[:1].upper() + rest[1:] if rest else stripped
+    return stripped
+
+
 def generate_brief(fmt: str, topics: list, focus: list, user_name: str = "", trace: dict = None) -> dict:
     """Structured report or insights briefing. Every id is checked against the selected articles."""
     allowed = [a["id"] for a in focus]
@@ -382,7 +391,7 @@ def generate_brief(fmt: str, topics: list, focus: list, user_name: str = "", tra
                                  "effort": effort if effort in ("low", "medium", "high") else "medium",
                                  "owner": txt(o.get("owner")), "measure": txt(o.get("measure")), "based_on": based})
     brief["questions"] = [txt(q) for q in (data.get("questions") or []) if isinstance(q, str) and q.strip()][:4]
-    brief["start_with"] = txt(data.get("start_with")) if brief["options"] else ""
+    brief["start_with"] = _drop_label(txt(data.get("start_with")), "start with") if brief["options"] else ""
     brief["decide_by"] = txt(data.get("decide_by")) if brief["options"] else ""
     if not brief["headline"] or not (brief["sections"] or brief["bullets"]):
         raise RuntimeError("The briefing was incomplete.")
