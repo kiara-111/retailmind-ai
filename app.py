@@ -49,7 +49,15 @@ st.markdown(
     button[kind="primary"] p, button[kind="primaryFormSubmit"] p {{color: {_ON_ACCENT} !important;}}
     /* labels, tabs, sidebar navigation in small caps mono */
     [data-testid="stWidgetLabel"] p, [data-testid="stMetricLabel"] p {{text-transform: uppercase; letter-spacing: .06em; font-size: .74rem; opacity: .8;}}
-    [data-baseweb="tab"] p {{text-transform: uppercase; letter-spacing: .06em; font-size: .78rem;}}
+    /* tabs as separate, clearly bordered options instead of words in one line */
+    .stTabs [role="tablist"] {{gap: .9rem; flex-wrap: wrap; padding-bottom: .5rem; border-bottom: none !important;}}
+    .stTabs [data-testid="stTab"] {{border: 1px solid rgba(128, 128, 128, .38); padding: .65rem 1.2rem; height: auto;
+        background: transparent; transition: border-color .15s, background .15s;}}
+    .stTabs [data-testid="stTab"] p {{text-transform: uppercase; letter-spacing: .06em; font-size: .78rem;}}
+    .stTabs [data-testid="stTab"]:hover {{border-color: {_ACCENT};}}
+    .stTabs [data-testid="stTab"][aria-selected="true"] {{border-color: {_ACCENT};
+        background: {"rgba(224,165,38,.12)" if _DARK else "rgba(31,111,74,.10)"}; box-shadow: inset 0 -3px 0 {_ACCENT};}}
+    .stTabs [role="tabpanel"] {{padding-top: .9rem;}}
     [data-testid="stSidebarNavLink"] span {{text-transform: uppercase; letter-spacing: .05em; font-size: .78rem;}}
     [data-testid="stNavSectionHeader"] {{font-family: "RM Display", sans-serif; text-transform: uppercase; letter-spacing: .1em; font-size: .72rem;}}
     [data-testid="stMetricValue"] {{font-family: "RM Display", sans-serif;}}
