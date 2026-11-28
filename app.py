@@ -98,30 +98,146 @@ def public_briefing(bid: str):
                 unsafe_allow_html=True)
 
 
+def login_required() -> bool:
+    """In production (APP_ACCESS_CODE set) everyone signs in; locally the sidebar profile form is enough."""
+    return bool(config.get("APP_ACCESS_CODE"))
+
+
+def load_channels(p: dict):
+    try:
+        p["telegram"] = store.telegram_chat_id(p["email"])
+    except Exception:
+        p["telegram"] = ""
+    for key, field in (("teams", "teams_webhook"), ("wa", "wa_number")):
+        try:
+            p[key] = store.channel_value(p["email"], field)
+        except Exception:
+            p[key] = ""
+
+
+def sign_in(name: str, email: str, remember: bool = True):
+    from core import auth
+
+    p = st.session_state.setdefault("profile", {"name": "", "email": "", "telegram": "", "teams": "", "wa": ""})
+    p.update(name=name.strip(), email=email.strip().lower())
+    load_channels(p)
+    st.session_state.authed = True
+    st.session_state.pop("login", None)
+    st.session_state.pop("signed_out", None)
+    if remember:
+        st.session_state.pending_cookie = auth.make_token(p["name"], p["email"])
+
+
+def sign_out():
+    st.session_state.authed = False
+    st.session_state.signed_out = True
+    st.session_state.pending_cookie = ""
+    st.session_state.profile = {"name": "", "email": "", "telegram": "", "teams": "", "wa": ""}
+    for key in ("messages", "proposal", "login"):
+        st.session_state.pop(key, None)
+
+
+def restore_session():
+    """Signs the person in again from the cookie, e.g. after the reload that switches light and dark mode."""
+    from urllib.parse import unquote
+
+    from core import auth
+
+    if st.session_state.get("authed") or st.session_state.get("signed_out"):
+        return
+    try:
+        token = st.context.cookies.get(auth.COOKIE)
+    except Exception:
+        token = None
+    data = auth.read_token(unquote(token)) if token else {}
+    if data:
+        sign_in(data["name"], data["email"], remember=False)
+
+
+def write_cookie():
+    from core import auth
+
+    if "pending_cookie" in st.session_state:
+        st.html(auth.cookie_script(st.session_state.pop("pending_cookie")), unsafe_allow_javascript=True)
+
+
+@st.dialog("Sign in to RetailMind AI", icon=":material/login:")
+def login_dialog():
+    from core import auth
+
+    team_code = config.get("APP_ACCESS_CODE")
+    ch = st.session_state.get("login")
+    if not ch:
+        st.markdown("Enter your name and work email. We send you a six digit code to confirm it is you. "
+                    "After that this device remembers you for 30 days.")
+        with st.form("login_form", border=False):
+            name = st.text_input("Name", placeholder="Kim Weber")
+            email = st.text_input("Email", placeholder="kim.weber@company.com")
+            with st.expander("Have a team code instead?"):
+                code = st.text_input("Team code", type="password", help="Shown in the pitch deck. Skips the email step.")
+            send = st.form_submit_button("Send code", type="primary", width="stretch")
+        if not send:
+            return
+        if not name.strip() or not auth.valid_email(email):
+            st.error("Please enter your name and a valid email address.")
+            return
+        if code.strip():
+            if team_code and code.strip() == team_code:
+                sign_in(name, email)
+                st.rerun()
+            st.error("This team code is not right.")
+            return
+        last = st.session_state.get("login_last_sent", 0)
+        if time.time() - last < auth.RESEND_SECONDS:
+            st.warning("A code was just sent. Please wait a few seconds before requesting another one.")
+            return
+        number, challenge = auth.start_challenge(name, email)
+        plain, inner = auth.code_email(name.strip(), number)
+        try:
+            channels.send_email(challenge["email"], f"Your RetailMind AI sign-in code: {number}", plain,
+                                channels._wrap("Your sign-in code", inner, config.get("APP_URL")))
+        except Exception as exc:
+            st.error(f"The code could not be sent: {exc}. Use the team code instead.")
+            return
+        st.session_state.login = challenge
+        st.session_state.login_last_sent = time.time()
+        st.rerun(scope="fragment")
+    st.markdown(f"We sent a six digit code to **{html.escape(ch['email'])}**. It is valid for 10 minutes.  \n"
+                f"Nothing there? Look in your **spam folder**; the sender is retailmind.cbs@gmail.com.")
+    with st.form("code_form", border=False):
+        entered = st.text_input("Code", max_chars=7, placeholder="123456")
+        ok = st.form_submit_button("Sign in", type="primary", width="stretch")
+    if ok:
+        problem = auth.check_code(ch, entered)
+        if not problem:
+            sign_in(ch["name"], ch["email"])
+            st.rerun()
+        st.error(problem)
+    if st.button("Use another email or send a new code", type="tertiary"):
+        st.session_state.pop("login", None)
+        st.rerun(scope="fragment")
+
+
 def gate():
     bid = st.query_params.get("b")
     if bid:
         public_briefing(bid)
         st.stop()
-    code = config.get("APP_ACCESS_CODE")
-    if not code or st.session_state.get("authed"):
+    if not login_required():
+        return
+    restore_session()
+    write_cookie()
+    if st.session_state.get("authed"):
         return
     from core import landing
 
     st.markdown(landing.CSS, unsafe_allow_html=True)
     with st.container(key="rm_top"):
-        c1, c2, c3 = st.columns([2.2, 3.2, 3], vertical_alignment="center")
+        c1, c2, c3 = st.columns([2.2, 3.6, 1.4], vertical_alignment="center")
         c1.markdown(landing.brand(), unsafe_allow_html=True)
         c2.markdown(landing.NAV, unsafe_allow_html=True)
-        with c3.form("gate_form", border=False):
-            f1, f2 = st.columns([2.2, 1], vertical_alignment="bottom")
-            entered = f1.text_input("Access code", type="password", placeholder="Access code",
-                                    label_visibility="collapsed", key="gate_code")
-            if f2.form_submit_button("Enter", width="stretch"):
-                if entered.strip() == code:
-                    st.session_state.authed = True
-                    st.rerun()
-                st.error("This code doesn't match the one in the pitch deck.")
+        if c3.button("Sign in", key="signin_top", width="stretch", type="primary"):
+            login_dialog()
     n, topics = len(kb.articles()), len(kb.topics())
     st.markdown(landing.hero(n, topics), unsafe_allow_html=True)
     st.markdown(landing.sections(n), unsafe_allow_html=True)
@@ -136,26 +252,25 @@ def profile_sidebar():
     p.setdefault("wa", "")
     with st.sidebar:
         st.markdown('<div class="rm-side">Profile</div>', unsafe_allow_html=True)
-        with st.form("profile_form"):
-            name = st.text_input("Name", p["name"])
-            email = st.text_input("Email", p["email"], help="Your automations are stored under this address.")
-            if st.form_submit_button("Save profile"):
-                if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email.strip()):
-                    st.error("Please enter a valid email address.")
-                else:
-                    p.update(name=name.strip(), email=email.strip().lower())
-                    try:
-                        p["telegram"] = store.telegram_chat_id(p["email"])
-                    except Exception:
-                        p["telegram"] = ""
-                    for key, field in (("teams", "teams_webhook"), ("wa", "wa_number")):
-                        try:
-                            p[key] = store.channel_value(p["email"], field)
-                        except Exception:
-                            p[key] = ""
-                    st.rerun()
+        if login_required():
+            st.markdown(f"**{html.escape(p['name'] or 'Signed in')}**  \n{html.escape(p['email'])}")
+            if st.button("Sign out", icon=":material/logout:", width="stretch"):
+                sign_out()
+                st.rerun()
+        else:
+            with st.form("profile_form"):
+                name = st.text_input("Name", p["name"])
+                email = st.text_input("Email", p["email"], help="Your automations are stored under this address.")
+                if st.form_submit_button("Save profile"):
+                    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email.strip()):
+                        st.error("Please enter a valid email address.")
+                    else:
+                        p.update(name=name.strip(), email=email.strip().lower())
+                        load_channels(p)
+                        st.rerun()
         if p["email"]:
-            st.caption(f"Signed in as {p['email']}")
+            if not login_required():
+                st.caption(f"Signed in as {p['email']}")
             telegram_box(p)
             teams_box(p)
             whatsapp_box(p)
@@ -166,7 +281,8 @@ def profile_sidebar():
         st.caption(f"**RetailMind AI**  \n{DISCLAIMER}")
 
 
-PAGE_PATHS = ["", "ask", "knowledge-base", "automations", "delivery-log", "analytics", "system-check"]
+PAGE_PATHS = ["", "ask", "claim-check", "knowledge-base", "automations", "delivery-log", "workflow", "analytics",
+              "system-check"]
 
 # Streamlit keeps each visitor's theme choice ("Light", "Dark" or "System") in that browser's
 # localStorage and reads it when the page loads. Writing it there and reloading switches the theme
@@ -199,7 +315,7 @@ def appearance_toggle():
     dark = st.toggle(
         ":material/dark_mode: Dark mode",
         value=current == "dark",
-        help="Switches between light and dark for this browser. The page reloads, so the current chat and profile are cleared.",
+        help="Switches between light and dark for this browser. The page reloads: you stay signed in, the current chat starts fresh.",
     )
     if dark != (current == "dark"):
         st.html(THEME_SCRIPT % (json.dumps("Dark" if dark else "Light"), json.dumps(PAGE_PATHS)),
@@ -405,7 +521,7 @@ def share_row(title: str, text: str, link: str, key: str, piece: dict = None, fm
 def need_profile() -> dict:
     p = st.session_state.profile
     if not p["email"]:
-        st.info("Add your name and email under **Your profile** in the sidebar first. That is where your deliveries go.")
+        st.info("Sign in first (top right on the start page). Your deliveries go to that email address.")
         st.stop()
     return p
 

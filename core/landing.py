@@ -39,10 +39,20 @@ CSS = f"""<style>
 .st-key-rm_top input{{font-family:"RM Mono",monospace!important;color:{PAPER}!important;letter-spacing:.08em;caret-color:{AMBER}}}
 .st-key-rm_top [data-testid="stTextInputRootElement"] button{{color:rgba(241,238,230,.7)!important}}
 .st-key-rm_top input::placeholder{{color:rgba(241,238,230,.55)!important;text-transform:uppercase}}
-.st-key-rm_top [data-testid="stFormSubmitButton"] button{{font-family:"RM Display",sans-serif!important;text-transform:uppercase;letter-spacing:.06em;font-weight:700;
+.st-key-rm_top .stButton button,.st-key-rm_top [data-testid="stFormSubmitButton"] button{{font-family:"RM Display",sans-serif!important;text-transform:uppercase;letter-spacing:.06em;font-weight:700;
   background:{AMBER}!important;color:{INK}!important;border:none!important;border-radius:0!important;
   clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%)}}
-.st-key-rm_top [data-testid="stFormSubmitButton"] button p{{font-weight:700!important;color:{INK}!important}}
+.st-key-rm_top .stButton button p,.st-key-rm_top [data-testid="stFormSubmitButton"] button p{{font-weight:700!important;color:{INK}!important}}
+[data-testid="stDialog"] *{{color:inherit}}
+[data-testid="stDialog"] [role="dialog"]{{background:{INK};color:{PAPER};border:1px solid rgba(241,238,230,.18);border-radius:0}}
+[data-testid="stDialog"] input{{color:{PAPER}!important;font-family:"RM Mono",monospace!important}}
+[data-testid="stDialog"] [data-testid="stTextInputRootElement"]{{background:rgba(241,238,230,.07)!important;border-radius:0!important}}
+[data-testid="stDialog"] [data-testid="stTextInputRootElement"] *{{background:transparent!important}}
+[data-testid="stDialog"] [data-testid="stFormSubmitButton"] button{{background:{AMBER}!important;color:{INK}!important;border:none!important;
+  border-radius:0!important;font-family:"RM Display",sans-serif!important;text-transform:uppercase;letter-spacing:.06em}}
+[data-testid="stDialog"] [data-testid="stFormSubmitButton"] button p{{color:{INK}!important;font-weight:700!important}}
+[data-testid="stDialog"] p,[data-testid="stDialog"] li{{font-family:"RM Mono",monospace}}
+[data-testid="stDialog"] h2,[data-testid="stDialog"] [data-testid="stHeading"] *{{font-family:"RM Display",sans-serif!important;text-transform:uppercase}}
 .st-key-rm_top [data-testid="stAlert"]{{padding:.2rem .6rem}}
 
 /* hero */
@@ -194,7 +204,7 @@ translated into tests.</p></div>
 <div class="rm-card"><span class="tag">Transfer</span><h4>Any knowledge team</h4><p>Swap the dataset, keep the pipeline. The same
 flow works for any firm that must stay current with research.</p></div></div></section>
 
-<footer class="rm-foot"><div>{brand()}<div style="margin-top:.6rem">Enter your access code in the top right to start.</div></div>
+<footer class="rm-foot"><div>{brand()}<div style="margin-top:.6rem">Sign in at the top right with your name and email to start.</div></div>
 <div style="max-width:34rem">Student prototype, CBS International Business School. Not an official REWE product.
 Briefings are written by AI (Claude) from the listed studies; check them before you act on them.</div></footer></div>"""
 
