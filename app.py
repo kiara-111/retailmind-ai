@@ -21,6 +21,9 @@ st.markdown(
     .rm-hypothesis {border: 1.5px dashed rgba(190, 135, 20, .85); background: rgba(214, 160, 40, .10);
                     border-radius: .6rem; padding: .65rem .9rem; margin: .4rem 0 .2rem;}
     .rm-hypothesis b {letter-spacing: .01em;}
+    .rm-kicker {font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 700;
+                padding-top: 2.6rem; margin-bottom: -.4rem;}
+    .rm-lead {font-size: 1.12rem; line-height: 1.55; max-width: 46rem; opacity: .85; margin-bottom: 1.4rem;}
     </style>""",
     unsafe_allow_html=True,
 )
@@ -34,21 +37,47 @@ PRESETS = [
 
 
 # ------------------------------------------------------------------ access and profile
+USPS = [
+    (":material/verified:", "Only peer reviewed evidence",
+     "Built on {n} journal articles in consumer psychology. Every claim names its study in APA 7 with DOI, "
+     "and the code removes any source that is not in the dataset."),
+    (":material/schedule_send:", "Arrives on its own",
+     "Choose topics, format, timing and channel once. Briefings reach your inbox or Telegram while you work on other things."),
+    (":material/rule:", "From finding to decision",
+     "Each briefing ends with options to test, the KPI to watch and a simple pilot rule. "
+     "Ideas for REWE are marked as hypotheses."),
+]
+
+
 def gate():
     code = config.get("APP_ACCESS_CODE")
     if not code or st.session_state.get("authed"):
         return
-    st.title("RetailMind AI")
-    st.markdown("Research on demand for marketing leaders.")
-    st.write("Enter the access code from the pitch deck to continue.")
-    with st.form("gate_form"):
-        entered = st.text_input("Access code", type="password")
-        if st.form_submit_button("Enter", type="primary"):
-            if entered.strip() == code:
-                st.session_state.authed = True
-                st.rerun()
-            st.error("This access code doesn't match. Check the code on the pitch deck and try again.")
-    st.caption(DISCLAIMER)
+    dark = (getattr(st.context.theme, "type", None) or "light").lower() == "dark"
+    st.markdown(f'<p class="rm-kicker" style="color:{"#5BC08C" if dark else "#1F6F4A"}">RetailMind AI · for marketing leaders at REWE</p>',
+                unsafe_allow_html=True)
+    st.title("The research behind your next marketing decision")
+    st.markdown(
+        '<p class="rm-lead">Marketing teams are expected to work evidence based, but nobody has time to read journals. '
+        "RetailMind AI turns peer reviewed studies on consumer psychology into short, sourced briefings and "
+        "sends them automatically, when and where you want them.</p>",
+        unsafe_allow_html=True,
+    )
+    cols = st.columns(3)
+    for col, (icon, title, text) in zip(cols, USPS):
+        with col.container(border=True, height="stretch"):
+            st.markdown(f"**{icon} {title}**")
+            st.markdown(f'<p class="rm-note">{text.format(n=len(kb.articles()))}</p>', unsafe_allow_html=True)
+    left, _ = st.columns([1, 1])
+    with left:
+        with st.form("gate_form"):
+            entered = st.text_input("Access code", type="password", help="You find the code in the pitch deck.")
+            if st.form_submit_button("Enter", type="primary"):
+                if entered.strip() == code:
+                    st.session_state.authed = True
+                    st.rerun()
+                st.error("This access code doesn't match. Check the code on the pitch deck and try again.")
+    st.caption(f"{DISCLAIMER} Answers are written by AI (Claude) from the listed studies; check them before you act on them.")
     st.stop()
 
 
