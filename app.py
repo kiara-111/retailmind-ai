@@ -12,15 +12,49 @@ from core import channels, config, engine, feedback, kb, llm, schedule, store
 
 st.set_page_config(page_title="RetailMind AI", page_icon="assets/icon.png", layout="wide")
 
+_DARK = (getattr(st.context.theme, "type", None) or "light").lower() == "dark"
+_ACCENT = "#E0A526" if _DARK else "#1F6F4A"   # primary colour of the active theme
+_ON_ACCENT = "#0C1A14" if _DARK else "#FFFFFF"
 st.markdown(
-    """<style>
-    .block-container {padding-top: 2rem; max-width: 1100px;}
-    /* Secondary text inherits the theme colour; 72% keeps 6.2:1 (light) and 8.0:1 (dark). */
-    .rm-note {opacity: .72; font-size: .9rem;}
+    f"""<style>
+    .block-container {{padding-top: 4.2rem; max-width: 1140px;}}
+    /* Brand system shared with the landing page (core/landing.py). */
+    h1, h2, h3, h4 {{text-transform: uppercase; letter-spacing: .02em;}}
+    h1 {{line-height: 1 !important;}}
+    .rm-chip {{display: inline-flex; align-items: center; gap: .5rem; font: 600 .74rem "RM Display", sans-serif;
+              letter-spacing: .1em; text-transform: uppercase; margin-bottom: .55rem;}}
+    .rm-chip span {{background: currentColor; padding: .16rem .55rem;}}
+    .rm-chip span b {{color: var(--rm-chip-ink); font-weight: 600;}}
+    .rm-chip i {{display: inline-block; width: 3px; height: 1.1rem; background: currentColor; box-shadow: 6px 0 0 currentColor; margin-right: 6px;}}
+    h1.rm-title {{font: 700 clamp(2rem, 4.2vw, 2.9rem)/1 "RM Display", sans-serif !important; text-transform: uppercase;
+        margin: 0 0 .9rem !important; padding: 0 !important;}}
+    .rm-title [data-testid="stHeaderActionElements"] {{display: none;}}
+    .rm-title .l2 {{display: flex; align-items: center; gap: .8rem; padding-left: 2.2rem;}}
+    .rm-title .l2::before {{content: ""; width: 1.7rem; height: 3px; background: currentColor; opacity: .8;}}
+    :root {{--rm-chip-ink: {"#0C1A14" if _DARK else "#F4F1EA"};}}
+    /* Secondary text inherits the theme colour; 72% keeps it above 6:1 in both themes. */
+    .rm-note {{opacity: .72; font-size: .88rem; line-height: 1.6;}}
     /* Signature: implications for REWE are hypotheses, set apart from the evidence by a dashed frame. */
-    .rm-hypothesis {border: 1.5px dashed rgba(190, 135, 20, .85); background: rgba(214, 160, 40, .10);
-                    border-radius: .6rem; padding: .65rem .9rem; margin: .4rem 0 .2rem;}
-    .rm-hypothesis b {letter-spacing: .01em;}
+    .rm-hypothesis {{border: 1.5px dashed rgba(190, 135, 20, .85); background: rgba(214, 160, 40, .10);
+                    padding: .65rem .9rem; margin: .4rem 0 .2rem;}}
+    .rm-hypothesis b {{letter-spacing: .06em; text-transform: uppercase; font-size: .78rem;}}
+    /* buttons: display font, cut corner on primary actions like the landing page */
+    button[kind="primary"], button[kind="primaryFormSubmit"], button[kind="secondaryFormSubmit"], .stLinkButton a, .stDownloadButton button {{
+        font-family: "RM Display", sans-serif; text-transform: uppercase; letter-spacing: .06em;}}
+    button[kind="primary"] p, button[kind="primaryFormSubmit"] p, button[kind="secondaryFormSubmit"] p, .stLinkButton a p {{font-weight: 600;}}
+    [data-testid="stSidebar"] strong {{font-family: "RM Display", sans-serif; text-transform: uppercase; letter-spacing: .06em;}}
+    button[kind="primary"], button[kind="primaryFormSubmit"] {{color: {_ON_ACCENT} !important;
+        clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);}}
+    button[kind="primary"] p, button[kind="primaryFormSubmit"] p {{color: {_ON_ACCENT} !important;}}
+    /* labels, tabs, sidebar navigation in small caps mono */
+    [data-testid="stWidgetLabel"] p, [data-testid="stMetricLabel"] p {{text-transform: uppercase; letter-spacing: .06em; font-size: .74rem; opacity: .8;}}
+    [data-baseweb="tab"] p {{text-transform: uppercase; letter-spacing: .06em; font-size: .78rem;}}
+    [data-testid="stSidebarNavLink"] span {{text-transform: uppercase; letter-spacing: .05em; font-size: .78rem;}}
+    [data-testid="stNavSectionHeader"] {{font-family: "RM Display", sans-serif; text-transform: uppercase; letter-spacing: .1em; font-size: .72rem;}}
+    [data-testid="stMetricValue"] {{font-family: "RM Display", sans-serif;}}
+    [data-testid="stExpander"] summary p {{font-weight: 500;}}
+    .stApp::before {{content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: {".06" if _DARK else ".035"};
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");}}
     </style>""",
     unsafe_allow_html=True,
 )
@@ -183,9 +217,20 @@ def need_profile() -> dict:
     return p
 
 
+PAGE_GROUP = {"Ask the research": "Research", "Claim check": "Research", "Knowledge base": "Research",
+              "Automations": "Briefings", "Delivery log": "Briefings", "Workflow": "Team", "Analytics": "Team",
+              "System check": "Team"}
+
+
 def header(title: str, lead: str):
-    st.title(title)
-    st.markdown(f'<p class="rm-note">{lead}</p>', unsafe_allow_html=True)
+    """Page title in the landing page style: chip, two line uppercase title with a dash, short lead."""
+    words = title.split()
+    first, last = (" ".join(words[:-1]), words[-1]) if len(words) > 1 else (title, "")
+    group = PAGE_GROUP.get(title, "RetailMind AI")
+    line2 = f'<span class="l2">{html.escape(last)}</span>' if last else ""
+    st.markdown(f'<div class="rm-chip"><span><b>{html.escape(group)}</b></span><i></i></div>'
+                f'<h1 class="rm-title">{html.escape(first)}{line2}</h1>'
+                f'<p class="rm-note">{lead}</p>', unsafe_allow_html=True)
 
 
 def source_list(ids):

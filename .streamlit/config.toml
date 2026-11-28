@@ -1,29 +1,88 @@
 [server]
 enableStaticServing = true
 
-# Light and dark appearance follow the reader's system setting (no forced base).
-# Contrast (WCAG): text 16.7:1 light / 15.5:1 dark; primary button label 6.1:1 light / 4.6:1 dark.
+# Brand system shared with the landing page: deep green ink, warm paper, mint and amber accents.
+# Fonts are self hosted (static/fonts, SIL Open Font License): Chakra Petch for headings, IBM Plex Mono for text.
+# Light and dark follow the reader's system setting; the sidebar toggle switches between them.
+# Contrast (WCAG): text 15.9:1 light / 15.4:1 dark; primary button labels 6.1:1 light / 8.2:1 dark; links 5.4:1 / 8.0:1.
 [theme]
-font = "system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
-headingFontWeights = [700, 650, 600, 600, 600, 600]
-baseRadius = "0.6rem"
-showSidebarBorder = false
+font = "RM Mono, ui-monospace, SFMono-Regular, Menlo, monospace"
+headingFont = "RM Display, Segoe UI, sans-serif"
+codeFont = "RM Mono, ui-monospace, monospace"
+baseFontSize = 14
+headingFontWeights = [700, 700, 600, 600, 600, 600]
+headingFontSizes = ["2.6rem", "1.7rem", "1.25rem", "1.05rem", "1rem", ".9rem"]
+baseRadius = "0rem"
+buttonRadius = "0rem"
+showSidebarBorder = true
+showWidgetBorder = true
+
+[[theme.fontFaces]]
+family = "RM Display"
+url = "app/static/fonts/chakra-petch-latin-600-normal.woff2"
+weight = 600
+
+[[theme.fontFaces]]
+family = "RM Display"
+url = "app/static/fonts/chakra-petch-latin-700-normal.woff2"
+weight = 700
+
+[[theme.fontFaces]]
+family = "RM Mono"
+url = "app/static/fonts/ibm-plex-mono-latin-400-normal.woff2"
+weight = 400
+
+[[theme.fontFaces]]
+family = "RM Mono"
+url = "app/static/fonts/ibm-plex-mono-latin-400-italic.woff2"
+weight = 400
+style = "italic"
+
+[[theme.fontFaces]]
+family = "RM Mono"
+url = "app/static/fonts/ibm-plex-mono-latin-500-normal.woff2"
+weight = 500
+
+[[theme.fontFaces]]
+family = "RM Mono"
+url = "app/static/fonts/ibm-plex-mono-latin-600-normal.woff2"
+weight = 600
+
+[[theme.fontFaces]]
+family = "RM Mono"
+url = "app/static/fonts/ibm-plex-mono-latin-600-italic.woff2"
+weight = 600
+style = "italic"
 
 [theme.light]
 primaryColor = "#1F6F4A"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F3F5F2"
-textColor = "#1B1F1C"
+backgroundColor = "#F4F1EA"
+secondaryBackgroundColor = "#E9E4D8"
+textColor = "#0C1A14"
 linkColor = "#1F6F4A"
-chartCategoricalColors = ["#1F6F4A"]
+borderColor = "#CFC8B8"
+codeBackgroundColor = "#E9E4D8"
+chartCategoricalColors = ["#1F6F4A", "#C08A14", "#5F6368"]
+
+[theme.light.sidebar]
+backgroundColor = "#E9E4D8"
+secondaryBackgroundColor = "#DED7C7"
+borderColor = "#CFC8B8"
 
 [theme.dark]
-primaryColor = "#23855A"
-backgroundColor = "#121413"
-secondaryBackgroundColor = "#1C201E"
-textColor = "#E8ECE9"
+primaryColor = "#E0A526"
+backgroundColor = "#0C1A14"
+secondaryBackgroundColor = "#14271E"
+textColor = "#F1EEE6"
 linkColor = "#5BC08C"
-chartCategoricalColors = ["#5BC08C"]
+borderColor = "#2C4136"
+codeBackgroundColor = "#14271E"
+chartCategoricalColors = ["#5BC08C", "#E0A526", "#A3ABA6"]
+
+[theme.dark.sidebar]
+backgroundColor = "#0F2219"
+secondaryBackgroundColor = "#173126"
+borderColor = "#2C4136"
 
 [browser]
 gatherUsageStats = false

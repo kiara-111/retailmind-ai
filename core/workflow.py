@@ -291,16 +291,21 @@ def build_html(workflow: str, live: dict, run: dict, dark: bool, run_title: str)
 
 
 TEMPLATE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-:root{--bg:#F7F8F7;--dot:#D9DEDA;--card:#FFFFFF;--ink:#1B1F1C;--muted:#5F6368;--line:#B9C0BB;--border:#DCE1DD;
---ok:#1F8A55;--trigger:#E8692C;--ai:#7B5CD6;--data:#1F6F4A;--logic:#6B7280;--output:#2F6FD6;--panel:#FFFFFF;--chip:#F1F3F1}
-.dark{--bg:#161918;--dot:#2A2F2C;--card:#202523;--ink:#E8ECE9;--muted:#A3ABA6;--line:#4A524D;--border:#343B37;
---ok:#3FBF7F;--panel:#1C201E;--chip:#2A302D}
-*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:transparent}
-#wrap{border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--bg)}
+@font-face{font-family:"RM Display";src:url(/app/static/fonts/chakra-petch-latin-600-normal.woff2) format("woff2");font-weight:600}
+@font-face{font-family:"RM Mono";src:url(/app/static/fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2");font-weight:400}
+@font-face{font-family:"RM Mono";src:url(/app/static/fonts/ibm-plex-mono-latin-600-normal.woff2) format("woff2");font-weight:600}
+:root{--bg:#EFEBE2;--dot:#D3CCBB;--card:#FBF9F4;--ink:#0C1A14;--muted:#55605A;--line:#B4AD9C;--border:#CFC8B8;
+--ok:#1F7A4D;--trigger:#C07A10;--ai:#6A4FC4;--data:#1F6F4A;--logic:#5F6368;--output:#2F64B8;--panel:#F4F1EA;--chip:#E6E0D2}
+.dark{--bg:#0C1A14;--dot:#203A2D;--card:#14271E;--ink:#F1EEE6;--muted:#A9B3AC;--line:#3E5A4B;--border:#2C4136;
+--ok:#5BC08C;--trigger:#E0A526;--ai:#A08BEA;--data:#5BC08C;--logic:#A3ABA6;--output:#6E9FEA;--panel:#0F2219;--chip:#1C3328}
+*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:"RM Mono",ui-monospace,Menlo,monospace;color:var(--ink);background:transparent}
+.node .tt,#panel h3,#bar .t,button{font-family:"RM Display",sans-serif!important;text-transform:uppercase;letter-spacing:.04em}
+.node .st,.node .lv{font-family:"RM Mono",monospace}
+#wrap{border:1px solid var(--border);overflow:hidden;background:var(--bg)}
 #bar{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--border);background:var(--panel);font-size:13px}
 #bar .t{font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-button{font:inherit;font-size:13px;border:1px solid var(--border);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 10px;cursor:pointer}
-button.primary{background:#E8692C;border-color:#E8692C;color:#fff;font-weight:600}
+button{font:inherit;font-size:13px;border:1px solid var(--border);background:var(--card);color:var(--ink);border-radius:0;padding:5px 10px;cursor:pointer}
+button.primary{background:var(--trigger);border-color:var(--trigger);color:#0C1A14;font-weight:600;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%)}
 button:focus-visible{outline:2px solid var(--output);outline-offset:2px}
 #canvas{position:relative;height:400px;overflow:hidden;cursor:grab;
 background-image:radial-gradient(var(--dot) 1.1px,transparent 1.1px);background-size:18px 18px}
@@ -314,17 +319,17 @@ svg.edges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .elabel.on{fill:var(--ok);font-weight:600}
 .dotmove{fill:var(--ok)}
 .node{position:absolute;width:132px;text-align:center;cursor:pointer;user-select:none}
-.box{width:76px;height:76px;margin:0 auto;border-radius:14px;background:var(--card);border:2px solid var(--border);
+.box{width:76px;height:76px;margin:0 auto;border-radius:4px;background:var(--card);border:2px solid var(--border);
 display:flex;align-items:center;justify-content:center;position:relative;transition:border-color .2s,box-shadow .2s,opacity .2s;
 box-shadow:0 1px 2px rgba(0,0,0,.06)}
-.node.trigger .box{border-radius:38px 14px 14px 38px}
+.node.trigger .box{border-radius:38px 4px 4px 38px}
 .box svg{width:34px;height:34px;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .trigger svg{stroke:var(--trigger)}.ai svg{stroke:var(--ai)}.data svg{stroke:var(--data)}.logic svg{stroke:var(--logic)}.output svg{stroke:var(--output)}
 .node .tt{font-size:13px;font-weight:600;margin-top:7px;line-height:1.25}
 .node .st{font-size:11.5px;color:var(--muted);line-height:1.3}
 .node .lv{display:inline-block;margin-top:4px;font-size:10.5px;color:var(--muted);background:var(--chip);border-radius:999px;padding:1px 7px;max-width:132px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .node.sel .box{border-color:var(--output);box-shadow:0 0 0 4px rgba(47,111,214,.18)}
-.node.active .box{border-color:#E8692C;box-shadow:0 0 0 5px rgba(232,105,44,.2)}
+.node.active .box{border-color:var(--trigger);box-shadow:0 0 0 5px rgba(224,165,38,.22)}
 .node.done .box{border-color:var(--ok)}
 .node.off{opacity:.35}
 .node.failed .box{border-color:#C8312F;box-shadow:0 0 0 5px rgba(200,49,47,.15)}
@@ -333,12 +338,12 @@ box-shadow:0 1px 2px rgba(0,0,0,.06)}
 #strip{display:none;align-items:center;gap:8px;padding:9px 14px;border-top:1px solid var(--border);background:var(--panel);font-size:13px;min-height:40px}
 .compact #strip{display:flex}
 #msg{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#strip .dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
-#strip.running .dot{background:#E8692C;animation:bl 1s ease-in-out infinite}#strip.sent .dot{background:var(--ok)}
-#strip.failed .dot{background:#C8312F}#strip.waiting .dot{background:#E8692C}
+#strip.running .dot{background:var(--trigger);animation:bl 1s ease-in-out infinite}#strip.sent .dot{background:var(--ok)}
+#strip.failed .dot{background:#C8312F}#strip.waiting .dot{background:var(--trigger)}
 @keyframes bl{50%{opacity:.25}}#strip .tm{color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums}
 .badge{position:absolute;right:-8px;top:-8px;width:22px;height:22px;border-radius:50%;background:var(--ok);color:#fff;display:none;align-items:center;justify-content:center;font-size:13px;font-weight:700}
 .node.done .badge{display:flex}
-.spin{position:absolute;inset:-6px;border-radius:inherit;border:2px solid transparent;border-top-color:#E8692C;animation:sp .8s linear infinite;display:none}
+.spin{position:absolute;inset:-6px;border-radius:inherit;border:2px solid transparent;border-top-color:var(--trigger);animation:sp .8s linear infinite;display:none}
 .node.active .spin{display:block}@keyframes sp{to{transform:rotate(360deg)}}
 #legend{position:absolute;left:12px;bottom:10px;display:flex;gap:12px;font-size:11px;color:var(--muted);background:var(--panel);padding:5px 10px;border-radius:8px;border:1px solid var(--border)}
 #legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px;vertical-align:-1px}
