@@ -1,3 +1,6 @@
+[server]
+enableStaticServing = true
+
 # Light and dark appearance follow the reader's system setting (no forced base).
 # Contrast (WCAG): text 16.7:1 light / 15.5:1 dark; primary button label 6.1:1 light / 4.6:1 dark.
 [theme]
