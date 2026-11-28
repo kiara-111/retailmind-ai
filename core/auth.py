@@ -1,6 +1,10 @@
 """Sign in with name and email, confirmed by a six digit code sent by email.
-After that a signed cookie keeps the person signed in on this device for 30 days (also across reloads,
-e.g. when switching between light and dark mode). The team access code still works as a fallback."""
+After that a signed token keeps the person signed in on this device for 30 days (also across reloads,
+e.g. when switching between light and dark mode). The team access code still works as a fallback.
+
+The token is stored in the browser (localStorage plus a cookie). Streamlit Community Cloud strips app
+cookies from the request the server sees, so after a reload a small browser component reads the token
+and hands it back to the app (SESSION_JS)."""
 import base64
 import hashlib
 import hmac
@@ -107,9 +111,28 @@ def read_token(token: str) -> dict:
         return {}
 
 
-def cookie_script(token: str = "") -> str:
-    """Sets (or with an empty token removes) the session cookie in this browser."""
-    age = SESSION_DAYS * 86400 if token else 0
-    value = json.dumps(token)
-    return (f"<script>document.cookie = '{COOKIE}=' + encodeURIComponent({value}) + "
-            f"'; path=/; max-age={age}; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');</script>")
+# Browser side of the session: writes the token (data.write) or reads it and reports it back once.
+SESSION_JS = """
+export default function (component) {
+  const { data, setStateValue } = component;
+  const KEY = "%s";
+  const days = %d;
+  const write = data && typeof data.write === "string" ? data.write : null;
+  const secure = location.protocol === "https:" ? "; Secure" : "";
+  if (write !== null) {
+    try {
+      if (write) { localStorage.setItem(KEY, write); } else { localStorage.removeItem(KEY); }
+    } catch (e) {}
+    document.cookie = KEY + "=" + encodeURIComponent(write) + "; path=/; max-age=" +
+      (write ? days * 86400 : 0) + "; SameSite=Lax" + secure;
+    return;
+  }
+  let token = "";
+  try { token = localStorage.getItem(KEY) || ""; } catch (e) {}
+  if (!token) {
+    const hit = document.cookie.split("; ").find((c) => c.startsWith(KEY + "="));
+    if (hit) { token = decodeURIComponent(hit.slice(KEY.length + 1)); }
+  }
+  setStateValue("token", token);
+}
+""" % (COOKIE, SESSION_DAYS)

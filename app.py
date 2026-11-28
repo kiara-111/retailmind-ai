@@ -145,28 +145,50 @@ def sign_out():
         st.session_state.pop(key, None)
 
 
+_SESSION_COMPONENT = None
+
+
+def session_bridge(**kwargs):
+    """Mounts the browser component that stores the sign-in token or reads it back (see auth.SESSION_JS)."""
+    global _SESSION_COMPONENT
+    from core import auth
+
+    if _SESSION_COMPONENT is None:
+        _SESSION_COMPONENT = st.components.v2.component("rm_session_bridge", js=auth.SESSION_JS)
+    return _SESSION_COMPONENT(height=0, **kwargs)
+
+
 def restore_session():
-    """Signs the person in again from the cookie, e.g. after the reload that switches light and dark mode."""
+    """Signs the person in again from the stored token, e.g. after the reload that switches light and dark mode.
+    Returns False while the browser has not reported its token yet."""
     from urllib.parse import unquote
 
     from core import auth
 
     if st.session_state.get("authed") or st.session_state.get("signed_out"):
-        return
+        return True
+    # Fast path where the server sees cookies (local runs, most hosts).
     try:
         token = st.context.cookies.get(auth.COOKIE)
     except Exception:
         token = None
     data = auth.read_token(unquote(token)) if token else {}
+    if not data:
+        # Streamlit Community Cloud strips app cookies, so ask the browser itself.
+        result = session_bridge(key="rm_session_read", on_token_change=lambda: None)
+        token = getattr(result, "token", None)
+        if token is None:
+            return False
+        data = auth.read_token(token) if token else {}
     if data:
         sign_in(data["name"], data["email"], remember=False)
+    return True
 
 
 def write_cookie():
-    from core import auth
-
+    """Stores (or clears) the sign-in token in this browser."""
     if "pending_cookie" in st.session_state:
-        st.html(auth.cookie_script(st.session_state.pop("pending_cookie")), unsafe_allow_javascript=True)
+        session_bridge(key="rm_session_write", data={"write": st.session_state.pop("pending_cookie")})
 
 
 @st.dialog("Sign in to RetailMind AI", icon=":material/login:")
@@ -233,7 +255,10 @@ def gate():
         st.stop()
     if not login_required():
         return
-    restore_session()
+    if not restore_session():
+        # One short moment until the browser has said whether it holds a sign-in.
+        st.markdown("<div style='height:40vh'></div>", unsafe_allow_html=True)
+        st.stop()
     write_cookie()
     if st.session_state.get("authed"):
         return
