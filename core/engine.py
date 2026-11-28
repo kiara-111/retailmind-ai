@@ -26,27 +26,37 @@ def title_for(sub: dict) -> str:
     return f"{llm.FORMATS[sub['format']]}: {scope}"
 
 
-def compose(sub: dict) -> dict:
+def _noop(step: str):
+    pass
+
+
+def compose(sub: dict, step=_noop) -> dict:
+    step("kb")
     focus, covered = pick_focus(sub)
     trace = {"topics": sub.get("topics") or ["All topics"], "pool": len(kb.by_topics(sub.get("topics") or [])),
              "sources": [a["id"] for a in focus], "format": llm.FORMATS[sub["format"]]}
     brief_data = None
+    step("claude")
     if sub["format"] in llm.BRIEF_TASKS:
         try:
             brief_data = llm.generate_brief(sub["format"], sub.get("topics") or [], focus, sub.get("user_name", ""), trace)
         except (ValueError, RuntimeError) as err:
             trace["layout_fallback"] = str(err)[:120]
+    if not brief_data:
+        body = llm.generate(sub["format"], sub["channel"], sub.get("topics") or [], focus, sub.get("user_name", ""), trace)
+    step("check")  # citations were checked inside llm; this marks the step for the live view
+    step("layout")
     if brief_data:
         body = brief.to_markdown(brief_data)
-    else:
-        body = llm.generate(sub["format"], sub["channel"], sub.get("topics") or [], focus, sub.get("user_name", ""), trace)
     sources = [{"id": a["id"], "apa": kb.reference(a), "apa_html": kb.reference(a, "html"),
                 "apa_md": kb.reference(a, "md")} for a in focus]
     return {"body": body, "sources": sources, "covered": covered, "title": title_for(sub), "trace": trace,
             "brief": brief_data}
 
 
-def deliver(sub: dict, piece: dict) -> str:
+def deliver(sub: dict, piece: dict, step=_noop) -> str:
+    step("switch")
+    step("telegram" if sub["channel"] in ("telegram", "whatsapp") else "email")
     if sub["channel"] in ("telegram", "whatsapp"):  # "whatsapp" only for automations created before the switch
         label = "Based on (APA 7)" if sub["format"] == "linkedin" else "References (APA 7)"
         lines = "\n\n".join(s["apa"] for s in piece["sources"])
@@ -69,14 +79,41 @@ def deliver(sub: dict, piece: dict) -> str:
     return channels.send_email(sub["email"], f"RetailMind AI | {piece['title']}", plain, html_body)
 
 
-def run(sub: dict, trigger: str = "schedule") -> dict:
-    """trigger is 'schedule' (moves the schedule forward) or 'manual' (Send now button)."""
+STEP_TITLES = {"kb": "Pick studies", "claude": "Write briefing", "check": "Evidence check", "layout": "Build layout",
+               "switch": "Route by channel", "email": "Email", "telegram": "Telegram", "log": "Log delivery"}
+
+
+def run(sub: dict, trigger: str = "schedule", progress=None) -> dict:
+    """trigger is 'schedule' (moves the schedule forward) or 'manual' (Send now button).
+    progress(step) is called at every step; the current step is also written to the delivery row,
+    so the app can show scheduled runs live as well."""
     piece, status, detail = None, "sent", ""
+    current = {"step": "kb"}
+    run_id = None
     try:
-        piece = compose(sub)
-        detail = deliver(sub, piece)
+        run_id = store.start_delivery({
+            "subscription_id": sub.get("id"), "email": sub["email"], "channel": sub["channel"], "format": sub["format"],
+            "topics": sub.get("topics") or [], "trigger": trigger, "status": "running", "detail": "running:kb", "content": "",
+        })
+    except Exception:
+        run_id = None  # live status is optional; the run itself must still happen
+
+    def step(name: str):
+        current["step"] = name
+        if progress:
+            progress(name)
+        if run_id:
+            try:
+                store.update_delivery(run_id, {"detail": f"running:{name}"})
+            except Exception:
+                pass
+
+    try:
+        piece = compose(sub, step)
+        detail = deliver(sub, piece, step)
     except Exception as exc:  # one failing automation must not stop the others
-        status, detail = "failed", str(exc)[:400]
+        status = "failed"
+        detail = f"{STEP_TITLES.get(current['step'], 'Run')}: {str(exc)[:380]}"
 
     if piece:
         piece["trace"].update(channel=llm.CHANNELS.get(sub["channel"], sub["channel"]), delivery=detail, status=status)
@@ -100,12 +137,16 @@ def run(sub: dict, trigger: str = "schedule") -> dict:
             })
         except Exception:
             pass  # analytics must never block a delivery
+    step("log")
+    final = {"status": status, "detail": detail, "content": piece["body"] if piece else ""}
     try:
-        store.log_delivery({
-            "subscription_id": sub.get("id"), "email": sub["email"], "channel": sub["channel"],
-            "format": sub["format"], "topics": sub.get("topics") or [], "trigger": trigger,
-            "status": status, "detail": detail, "content": piece["body"] if piece else "",
-        })
+        if run_id:
+            store.update_delivery(run_id, final)
+        else:
+            store.log_delivery({
+                "subscription_id": sub.get("id"), "email": sub["email"], "channel": sub["channel"],
+                "format": sub["format"], "topics": sub.get("topics") or [], "trigger": trigger, **final,
+            })
     except Exception as exc:
         detail += f" (log failed: {exc})"
     return {"status": status, "detail": detail, "piece": piece}

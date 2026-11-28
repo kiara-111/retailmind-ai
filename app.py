@@ -3,6 +3,7 @@ import html
 import json
 import re
 import time
+from datetime import timedelta
 
 import pandas as pd
 import streamlit as st
@@ -343,6 +344,81 @@ def save_sub(p: dict, spec: dict):
     st.rerun()
 
 
+def automation_data(email: str):
+    subs = store.list_subscriptions(email)
+    last = {}
+    for d in store.list_deliveries(email, 60):  # newest first
+        last.setdefault(d.get("subscription_id"), d)
+    return subs, last
+
+
+def is_hot(subs: list, last: dict) -> bool:
+    """True while a run is due or running: then the list refreshes every 3 seconds instead of every 30."""
+    now = schedule.now_utc()
+
+    def when(ts):
+        try:
+            return schedule.parse(ts)
+        except Exception:
+            return None
+
+    due = any(s.get("active") and when(s.get("next_run_at")) and when(s["next_run_at"]) <= now for s in subs)
+    running = any(d.get("status") == "running" and when(d.get("created_at"))
+                  and now - when(d["created_at"]) < timedelta(minutes=10) for d in last.values())
+    return due or running
+
+
+def flow_view(slot, s: dict, last: dict = None, live_step: str = None, since: int = 0):
+    from core import workflow
+
+    state = workflow.automation_state(s, last, live_step, since)
+    dark = (getattr(st.context.theme, "type", None) or "light").lower() == "dark"
+    slot.iframe(workflow.build_live_html(s, state, dark), height=228)
+
+
+def automation_list(p: dict, was_hot: bool):
+    try:
+        subs, last = automation_data(p["email"])
+    except Exception as exc:
+        st.error(f"Storage is not reachable: {exc}")
+        return
+    if is_hot(subs, last) != was_hot:
+        st.rerun()  # switch between fast and slow refresh
+    for s in subs:
+        with st.container(border=True):
+            st.markdown(describe_sub(s))
+            state = ":green-badge[:material/schedule: Active]" if s.get("active") else ":orange-badge[:material/pause: Paused]"
+            nxt = schedule.local_str(s["next_run_at"]) if s.get("active") else "paused"
+            st.markdown(f"{state} <span class='rm-note'>Next: {nxt}  ·  Last sent: {schedule.local_str(s.get('last_run_at'))}</span>",
+                        unsafe_allow_html=True)
+            slot = st.empty()
+            flow_view(slot, s, last.get(s["id"]))
+            c1, c2, c3, _ = st.columns([1, 1, 1, 3])
+            if c1.button("Send now", key=f"now_{s['id']}", type="primary", width="stretch"):
+                since = int(schedule.now_utc().timestamp() * 1000)
+                result = engine.run(s, trigger="manual", progress=lambda step: flow_view(slot, s, None, step, since))
+                st.session_state[f"result_{s['id']}"] = result
+                st.rerun()
+            if c2.button("Resume" if not s.get("active") else "Pause", key=f"tog_{s['id']}", width="stretch"):
+                changes = {"active": not s.get("active")}
+                if changes["active"]:
+                    changes["next_run_at"] = schedule.iso(schedule.next_run({**s, "next_run_at": None}))
+                store.update_subscription(s["id"], changes)
+                st.rerun()
+            if c3.button("Delete", key=f"del_{s['id']}", width="stretch"):
+                store.delete_subscription(s["id"])
+                st.rerun()
+            result = st.session_state.get(f"result_{s['id']}")
+            if result:
+                if result["status"] == "sent":
+                    st.success(result["detail"])
+                else:
+                    st.error(f"Not delivered: {result['detail']}")
+                if result.get("piece"):
+                    with st.expander("What was written", expanded=result["status"] != "sent"):
+                        show_piece(s, result["piece"])
+
+
 def page_automations():
     p = need_profile()
     header("Automations", "Choose what you want to receive, where and how often. Times are Central European Time.")
@@ -409,42 +485,15 @@ def page_automations():
     st.divider()
     st.subheader("Your automations")
     try:
-        subs = store.list_subscriptions(p["email"])
+        subs, last = automation_data(p["email"])
     except Exception as exc:
         st.error(f"Storage is not reachable: {exc}")
         return
     if not subs:
         st.write("Nothing set up yet. Add your first automation above.")
         return
-    for s in subs:
-        with st.container(border=True):
-            st.markdown(describe_sub(s))
-            state = ":green-badge[:material/schedule: Active]" if s.get("active") else ":orange-badge[:material/pause: Paused]"
-            nxt = schedule.local_str(s["next_run_at"]) if s.get("active") else "paused"
-            st.markdown(f"{state} <span class='rm-note'>Next: {nxt}  ·  Last sent: {schedule.local_str(s.get('last_run_at'))}</span>",
-                        unsafe_allow_html=True)
-            c1, c2, c3, _ = st.columns([1, 1, 1, 3])
-            if c1.button("Send now", key=f"now_{s['id']}", type="primary", width="stretch"):
-                with st.spinner("Writing and sending"):
-                    st.session_state[f"result_{s['id']}"] = engine.run(s, trigger="manual")
-            if c2.button("Resume" if not s.get("active") else "Pause", key=f"tog_{s['id']}", width="stretch"):
-                changes = {"active": not s.get("active")}
-                if changes["active"]:
-                    changes["next_run_at"] = schedule.iso(schedule.next_run({**s, "next_run_at": None}))
-                store.update_subscription(s["id"], changes)
-                st.rerun()
-            if c3.button("Delete", key=f"del_{s['id']}", width="stretch"):
-                store.delete_subscription(s["id"])
-                st.rerun()
-            result = st.session_state.get(f"result_{s['id']}")
-            if result:
-                if result["status"] == "sent":
-                    st.success(result["detail"])
-                else:
-                    st.error(f"Not delivered: {result['detail']}")
-                if result.get("piece"):
-                    with st.expander("What was written", expanded=result["status"] != "sent"):
-                        show_piece(s, result["piece"])
+    hot = is_hot(subs, last)
+    st.fragment(run_every=3 if hot else 30)(automation_list)(p, hot)
     st.markdown(
         "<p class='rm-note'>Scheduled deliveries are checked every 10 minutes, so they arrive within about 10 minutes of the chosen time. If Telegram is not connected, Telegram briefings arrive by email instead.</p>",
         unsafe_allow_html=True,
@@ -794,7 +843,8 @@ def page_log():
         return
     for d in rows:
         ok = d["status"] == "sent"
-        title = (f"{'Sent' if ok else 'Failed'}  ·  {schedule.local_str(d['created_at'])}  ·  "
+        label = {"sent": "Sent", "running": "Running"}.get(d["status"], "Failed")
+        title = (f"{label}  ·  {schedule.local_str(d['created_at'])}  ·  "
                  f"{llm.FORMATS.get(d['format'], d['format'])} via {llm.CHANNELS.get(d['channel'], d['channel'])}"
                  f"  ·  {d.get('trigger', '')}")
         with st.expander(title):

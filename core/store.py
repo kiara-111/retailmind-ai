@@ -156,6 +156,31 @@ def log_delivery(entry: dict):
     _write(data)
 
 
+def start_delivery(entry: dict) -> str:
+    """Creates the delivery row at the start of a run (status 'running'), so the app can follow it live."""
+    entry = dict(entry)
+    entry["email"] = entry["email"].strip().lower()
+    if backend() == "supabase":
+        return _sb("POST", "deliveries", body=entry)[0]["id"]
+    data = _read()
+    entry["id"] = str(uuid.uuid4())
+    entry["created_at"] = schedule.iso(schedule.now_utc())
+    data["deliveries"].append(entry)
+    _write(data)
+    return entry["id"]
+
+
+def update_delivery(delivery_id: str, changes: dict):
+    if backend() == "supabase":
+        _sb("PATCH", "deliveries", {"id": f"eq.{delivery_id}"}, changes)
+        return
+    data = _read()
+    for row in data["deliveries"]:
+        if row.get("id") == delivery_id:
+            row.update(changes)
+    _write(data)
+
+
 def list_deliveries(email: str, limit: int = 30) -> list:
     email = email.strip().lower()
     if backend() == "supabase":

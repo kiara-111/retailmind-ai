@@ -327,6 +327,15 @@ box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .node.active .box{border-color:#E8692C;box-shadow:0 0 0 5px rgba(232,105,44,.2)}
 .node.done .box{border-color:var(--ok)}
 .node.off{opacity:.35}
+.node.failed .box{border-color:#C8312F;box-shadow:0 0 0 5px rgba(200,49,47,.15)}
+.node.failed .badge{display:flex;background:#C8312F}
+.compact #canvas{height:175px}.compact .node{width:112px}.compact .node .lv{max-width:112px}.compact #panel,.compact #legend,.compact #bar,.compact #zoom{display:none}
+#strip{display:none;align-items:center;gap:8px;padding:9px 14px;border-top:1px solid var(--border);background:var(--panel);font-size:13px;min-height:40px}
+.compact #strip{display:flex}
+#msg{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#strip .dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
+#strip.running .dot{background:#E8692C;animation:bl 1s ease-in-out infinite}#strip.sent .dot{background:var(--ok)}
+#strip.failed .dot{background:#C8312F}#strip.waiting .dot{background:#E8692C}
+@keyframes bl{50%{opacity:.25}}#strip .tm{color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums}
 .badge{position:absolute;right:-8px;top:-8px;width:22px;height:22px;border-radius:50%;background:var(--ok);color:#fff;display:none;align-items:center;justify-content:center;font-size:13px;font-weight:700}
 .node.done .badge{display:flex}
 .spin{position:absolute;inset:-6px;border-radius:inherit;border:2px solid transparent;border-top-color:#E8692C;animation:sp .8s linear infinite;display:none}
@@ -350,11 +359,13 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
 <div id="canvas"><div id="stage"><svg class="edges" id="edges"></svg></div>
 <div id="legend"><span><i style="background:var(--trigger)"></i>Trigger</span><span><i style="background:var(--ai)"></i>AI step</span><span><i style="background:var(--data)"></i>Data</span><span><i style="background:var(--logic)"></i>Logic</span><span><i style="background:var(--output)"></i>Output</span></div>
 <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Fit to view">⤢</button></div></div>
+<div id="strip"><span class="dot"></span><span id="msg"></span><span class="tm" id="tm"></span></div>
 <div id="panel"><span class="hint">Click a step to see what it does, which tool runs it and what happened in the selected run.</span></div>
 </div><script>
 const D = __DATA__;
 if (D.dark) document.documentElement.classList.add("dark");
-const GX=165, GY=140, PADX=40, PADY=D.nodes.some(n=>n.y<0)?90:60, W=132;
+if (D.compact) document.getElementById("wrap").classList.add("compact");
+const GX=D.compact?122:165, GY=140, PADX=D.compact?16:40, PADY=D.compact?24:(D.nodes.some(n=>n.y<0)?90:60), W=D.compact?112:132;
 const stage=document.getElementById("stage"), svg=document.getElementById("edges"), canvas=document.getElementById("canvas");
 document.getElementById("rt").textContent=D.runTitle;
 const ys=D.nodes.map(n=>n.y), minY=Math.min(...ys);
@@ -396,6 +407,9 @@ function applySkip(){D.nodes.forEach(n=>els[n.id].classList.toggle("off",skip.ha
   edgeEls.forEach(e=>e.p.classList.toggle("off",skip.has(e.a)||skip.has(e.b)));}
 applySkip();
 function select(id){
+  if(D.compact){const n=D.nodes.find(x=>x.id===id);Object.values(els).forEach(e=>e.classList.remove("sel"));els[id].classList.add("sel");
+    document.getElementById("msg").textContent=`${n.title} · ${n.tool} · ${n.what}`;document.getElementById("tm").textContent="";
+    clearTimeout(window._back);window._back=setTimeout(showState,6000);return;}
   Object.values(els).forEach(e=>e.classList.remove("sel")); els[id].classList.add("sel");
   const n=D.nodes.find(x=>x.id===id), v=(D.run&&D.run.values&&D.run.values[id])||null, live=D.live[id];
   const rows=v?Object.entries(v).map(([k,x])=>`<tr><td>${esc(k)}</td><td>${esc(x)}</td></tr>`).join(""):"";
@@ -422,11 +436,96 @@ function play(){reset();const seq=order(),reduce=matchMedia("(prefers-reduced-mo
 document.getElementById("play").onclick=play; document.getElementById("reset").onclick=()=>{reset();applySkip()};
 // pan and zoom
 let sc=1,ox=0,oy=0;function apply(){stage.style.transform=`translate(${ox}px,${oy}px) scale(${sc})`}
-function fit(){const w=canvas.clientWidth,h=canvas.clientHeight-40;sc=Math.min(1.1,w/maxX,h/maxY);ox=(w-maxX*sc)/2;oy=Math.max(4,(h-maxY*sc)/2);apply()}
+function fit(){const w=canvas.clientWidth,h=canvas.clientHeight-(D.compact?0:40);sc=Math.min(1.1,w/maxX,h/maxY);ox=(w-maxX*sc)/2;oy=Math.max(4,(h-maxY*sc)/2);apply()}
 document.getElementById("zin").onclick=()=>{sc=Math.min(2,sc*1.2);apply()};document.getElementById("zout").onclick=()=>{sc=Math.max(.3,sc/1.2);apply()};
 document.getElementById("zfit").onclick=fit;
 let drag=null;canvas.addEventListener("pointerdown",e=>{if(e.target.closest(".node,button"))return;drag={x:e.clientX-ox,y:e.clientY-oy};canvas.style.cursor="grabbing"});
 addEventListener("pointermove",e=>{if(drag){ox=e.clientX-drag.x;oy=e.clientY-drag.y;apply()}});addEventListener("pointerup",()=>{drag=null;canvas.style.cursor="grab"});
 canvas.addEventListener("wheel",e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();sc=Math.max(.3,Math.min(2,sc*(e.deltaY<0?1.1:0.9)));apply()},{passive:false});
-addEventListener("resize",fit);fit();
+function showState(){const S=D.state;if(!S)return;Object.values(els).forEach(e=>e.classList.remove("sel"));
+  const strip=document.getElementById("strip");strip.className=S.status;const m=document.getElementById("msg");m.textContent=S.message;m.title=S.message;}
+if(D.state){const S=D.state;
+  S.done.forEach(id=>els[id]&&els[id].classList.add("done"));
+  if(S.active&&els[S.active])els[S.active].classList.add("active");
+  if(S.failed&&els[S.failed])els[S.failed].classList.add("failed"),els[S.failed].querySelector(".badge").textContent="!";
+  const lit=new Set(S.done);edgeEls.forEach(e=>{if(lit.has(e.a)&&(lit.has(e.b)||e.b===S.active||e.b===S.failed))e.p.classList.add("on")});
+  showState();
+  if(S.status==="running"&&S.since){const tm=document.getElementById("tm");
+    const tick=()=>{if(!document.getElementById("msg").textContent.startsWith(S.message.slice(0,10)))return;
+      tm.textContent=Math.max(0,Math.round((Date.now()-S.since)/1000))+" s";};tick();setInterval(tick,1000);}
+}
+new ResizeObserver(()=>fit()).observe(canvas);fit();
 </script></body></html>"""
+
+
+# ------------------------------------------------------------------ live view per automation
+SCHEDULE_PATH = ["cron", "actions", "due", "kb", "claude", "check", "layout", "CHANNEL", "log"]
+MANUAL_PATH = ["manual", "kb", "claude", "check", "layout", "CHANNEL", "log"]
+STALE_MINUTES = 10
+
+
+def _epoch_ms(ts) -> int:
+    dt = _parse(ts)
+    return int(dt.timestamp() * 1000) if dt else 0
+
+
+def automation_state(sub: dict, last: dict = None, live_step: str = None, live_since: int = 0) -> dict:
+    """Which steps of this automation are done, running or failed. live_step comes from a run in this session,
+    last is the newest delivery row of the automation (also written live by the scheduler on GitHub)."""
+    channel = "telegram" if sub.get("channel") in ("telegram", "whatsapp") else "email"
+    now = schedule.now_utc()
+    if live_step:
+        trigger, status, step, since = "manual", "running", live_step, live_since
+    elif last:
+        trigger, status = last.get("trigger") or "schedule", last.get("status")
+        detail = last.get("detail") or ""
+        step = detail.split(":", 1)[1] if status == "running" and detail.startswith("running:") else None
+        since = _epoch_ms(last.get("created_at"))
+        started = _parse(last.get("created_at"))
+        if status == "running" and started and now - started > timedelta(minutes=STALE_MINUTES):
+            status, detail = "failed", "The run stopped without a result."
+    else:
+        trigger, status, step, since = "schedule", None, None, 0
+    due = sub.get("active") and _parse(sub.get("next_run_at")) and _parse(sub["next_run_at"]) <= now
+    if due and status != "running":  # waiting for cron-job.org to start the scheduler
+        trigger, status, step = "schedule", "waiting", "cron"
+    path = [channel if x == "CHANNEL" else x for x in (MANUAL_PATH if trigger == "manual" else SCHEDULE_PATH)]
+    done, active, failed = [], None, None
+    if status == "sent":
+        done, msg = path, f"Last run {_local(last.get('created_at'))}: delivered by {llm.CHANNELS.get(channel, channel)}."
+    elif status == "running":
+        step = step if step in path else path[0]
+        done, active = path[:path.index(step)], step
+        msg = f"Running now: {next(n['title'] for n in WORKFLOWS['briefing']['nodes'] if n['id'] == step)}"
+    elif status == "waiting":
+        active = "cron"
+        msg = "Due now. The scheduler checks every 10 minutes and starts this run."
+    elif status == "failed":
+        detail = (last or {}).get("detail") or ""
+        titles = {n["title"]: n["id"] for n in WORKFLOWS["briefing"]["nodes"]}
+        failed = next((titles[t] for t in titles if detail.startswith(t + ":")), None)
+        failed = failed if failed in path else path[-1]
+        done = path[:path.index(failed)]
+        msg = f"Last run failed. {detail}"
+    else:
+        nxt = schedule.local_str(sub.get("next_run_at")) if sub.get("active") else "paused"
+        msg = f"Not run yet. Next scheduled run: {nxt}."
+    return {"path": path, "done": done, "active": active, "failed": failed, "since": since, "message": msg,
+            "status": status or "idle"}
+
+
+def automation_labels(sub: dict) -> dict:
+    topics = ", ".join(sub.get("topics") or []) or "All topics"
+    nxt = schedule.local_str(sub.get("next_run_at")) if sub.get("active") else "paused"
+    return {"cron": f"next {nxt}", "due": "this automation", "kb": topics, "claude": llm.FORMATS.get(sub.get("format"), ""),
+            "email": "your inbox", "telegram": "your Telegram chat", "manual": "button below"}
+
+
+def build_live_html(sub: dict, state: dict, dark: bool) -> str:
+    nodes = {n["id"]: n for n in WORKFLOWS["briefing"]["nodes"]}
+    path = state["path"]
+    live_nodes = [{**nodes[nid], "x": i, "y": 0} for i, nid in enumerate(path)]
+    edges = [[a, b] for a, b in zip(path, path[1:])]
+    data = {"nodes": live_nodes, "edges": edges, "live": automation_labels(sub), "run": None, "icons": ICONS,
+            "dark": dark, "runTitle": "", "compact": True, "state": state}
+    return TEMPLATE.replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
