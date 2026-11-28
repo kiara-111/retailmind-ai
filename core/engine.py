@@ -1,7 +1,7 @@
 """Runs one automation: pick articles, let the model write, deliver, log."""
 from . import brief, channels, kb, llm, schedule, store
 
-FOCUS_COUNT = {"report": 3, "insights": 2, "linkedin": 1}
+FOCUS_COUNT = {"report": 3, "onepager": 3, "insights": 2, "linkedin": 1}
 
 
 def pick_focus(sub: dict) -> tuple:
@@ -54,33 +54,72 @@ def compose(sub: dict, step=_noop) -> dict:
             "brief": brief_data}
 
 
+def _pdf(sub: dict, piece: dict):
+    """The meeting one-pager as an attachment (only for that format and when a structured brief exists)."""
+    if sub["format"] != "onepager" or not piece.get("brief"):
+        return None
+    from . import onepager
+
+    name = "RetailMind_one-pager_" + "_".join(t.split()[0] for t in (sub.get("topics") or ["All"]))[:40] + ".pdf"
+    return name, onepager.build_pdf(piece["brief"], piece["title"], sub.get("topics") or [], piece["sources"])
+
+
+def _email(sub: dict, piece: dict, note: str = "") -> str:
+    link = channels.briefing_url(piece.get("delivery_id", ""))
+    plain, html_body = channels.build_email(piece["title"], note + piece["body"], piece["sources"], sub["format"],
+                                            piece.get("brief"), sub.get("topics") or [], note, link)
+    pdf = _pdf(sub, piece)
+    attachments = [(pdf[0], pdf[1], "application/pdf")] if pdf else None
+    return channels.send_email(sub["email"], f"RetailMind AI | {piece['title']}", plain, html_body, attachments)
+
+
+FALLBACK_NOTE = ("This was meant for {channel}, but your {channel} is not connected. Connect it in the RetailMind app "
+                 "(sidebar, Channels) to receive the next issue there.\n\n")
+
+
 def deliver(sub: dict, piece: dict, step=_noop) -> str:
+    channel = sub["channel"]
+    if channel == "whatsapp" and not sub.get("wa_number") and str(sub.get("whatsapp") or "").lstrip("-").isdigit():
+        channel = "telegram"  # automations from before the switch stored a Telegram chat in the old whatsapp column
     step("switch")
-    step("telegram" if sub["channel"] in ("telegram", "whatsapp") else "email")
-    if sub["channel"] in ("telegram", "whatsapp"):  # "whatsapp" only for automations created before the switch
-        label = "Based on (APA 7)" if sub["format"] == "linkedin" else "References (APA 7)"
-        lines = "\n\n".join(s["apa"] for s in piece["sources"])
-        head = "*RetailMind AI*\n" + ("Your LinkedIn post draft\n\n" if sub["format"] == "linkedin" else "\n")
-        try:
-            # the database column is still called "whatsapp"; it now holds the Telegram chat id
+    step(channel if channel in ("telegram", "teams", "whatsapp") else "email")
+    link = channels.briefing_url(piece.get("delivery_id", ""))
+    try:
+        if channel == "telegram":
+            label = "Based on (APA 7)" if sub["format"] == "linkedin" else "References (APA 7)"
+            lines = "\n\n".join(s["apa"] for s in piece["sources"])
+            head = "*RetailMind AI*\n" + ("Your LinkedIn post draft\n\n" if sub["format"] == "linkedin" else "\n")
+            # the database column is still called "whatsapp"; it holds the Telegram chat id
             text = brief.to_telegram(piece["brief"]) if piece.get("brief") else piece["body"]
-            return channels.send_telegram(sub.get("whatsapp", ""), f"{head}{text}\n\n*{label}*\n{lines}\n\n{channels.AI_NOTE}")
-        except channels.TelegramNotConnected as exc:
-            note = (
-                "This was meant for Telegram, but your Telegram is not connected. "
-                "Connect it in the RetailMind app under Your profile to receive the next issue there.\n\n"
-            )
-            plain, html_body = channels.build_email(piece["title"], note + piece["body"], piece["sources"], sub["format"],
-                                                    piece.get("brief"), sub.get("topics") or [], note)
-            channels.send_email(sub["email"], f"RetailMind AI | {piece['title']}", plain, html_body)
-            return f"Telegram not connected, delivered by email instead. ({exc})"
-    plain, html_body = channels.build_email(piece["title"], piece["body"], piece["sources"], sub["format"],
-                                            piece.get("brief"), sub.get("topics") or [])
-    return channels.send_email(sub["email"], f"RetailMind AI | {piece['title']}", plain, html_body)
+            result = channels.send_telegram(sub.get("whatsapp", ""), f"{head}{text}\n\n*{label}*\n{lines}\n\n{channels.AI_NOTE}")
+            pdf = _pdf(sub, piece)
+            if pdf:
+                channels.send_telegram_document(sub.get("whatsapp", ""), pdf[0], pdf[1], "Meeting one-pager (PDF)")
+            return result
+        if channel == "teams":
+            if piece.get("brief"):
+                card = brief.to_adaptive_card(piece["brief"], piece["title"], sub.get("topics") or [], piece["sources"], link)
+            else:
+                card = {"type": "AdaptiveCard", "version": "1.4", "body": [
+                    {"type": "TextBlock", "text": f"RETAILMIND AI · {piece['title'].upper()}", "size": "Small",
+                     "weight": "Bolder", "color": "Good"},
+                    {"type": "TextBlock", "text": piece["body"][:2500], "wrap": True}],
+                    "actions": [{"type": "Action.OpenUrl", "title": "Read the full briefing", "url": link}]}
+            return channels.send_teams(sub.get("teams_webhook", ""), card)
+        if channel == "whatsapp":
+            key = brief.share_text(piece["brief"]) if piece.get("brief") else piece["body"][:280]
+            topics = ", ".join(sub.get("topics") or []) or "consumer psychology"
+            return channels.send_whatsapp(sub.get("wa_number", ""), topics, key, piece.get("delivery_id", ""))
+    except (channels.TelegramNotConnected, channels.TeamsNotConnected, channels.WhatsAppNotConnected) as exc:
+        name = llm.CHANNELS.get(channel, channel)
+        _email(sub, piece, FALLBACK_NOTE.format(channel=name))
+        return f"{name} not connected, delivered by email instead. ({exc})"
+    return _email(sub, piece)
 
 
 STEP_TITLES = {"kb": "Pick studies", "claude": "Write briefing", "check": "Evidence check", "layout": "Build layout",
-               "switch": "Route by channel", "email": "Email", "telegram": "Telegram", "log": "Log delivery"}
+               "switch": "Route by channel", "email": "Email", "telegram": "Telegram", "teams": "Microsoft Teams",
+               "whatsapp": "WhatsApp", "log": "Log delivery"}
 
 
 def run(sub: dict, trigger: str = "schedule", progress=None) -> dict:
@@ -110,6 +149,7 @@ def run(sub: dict, trigger: str = "schedule", progress=None) -> dict:
 
     try:
         piece = compose(sub, step)
+        piece["delivery_id"] = run_id or ""
         detail = deliver(sub, piece, step)
     except Exception as exc:  # one failing automation must not stop the others
         status = "failed"
@@ -138,7 +178,11 @@ def run(sub: dict, trigger: str = "schedule", progress=None) -> dict:
         except Exception:
             pass  # analytics must never block a delivery
     step("log")
-    final = {"status": status, "detail": detail, "content": piece["body"] if piece else ""}
+    content = ""
+    if piece:
+        refs = "\n\n".join(src["apa_md"] for src in piece["sources"])
+        content = f"{piece['body']}\n\n**References (APA 7)**\n\n{refs}"
+    final = {"status": status, "detail": detail, "content": content}
     try:
         if run_id:
             store.update_delivery(run_id, final)

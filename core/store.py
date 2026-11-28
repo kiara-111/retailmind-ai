@@ -72,13 +72,19 @@ def _write(data):
 
 # ---------- public API ----------
 def add_subscription(sub: dict) -> dict:
-    sub = dict(sub)
+    sub = {k: v for k, v in dict(sub).items() if not (k in ("teams_webhook", "wa_number") and not v)}
     sub["email"] = sub["email"].strip().lower()
     sub.setdefault("active", True)
     sub.setdefault("covered_ids", [])
     sub["next_run_at"] = schedule.iso(schedule.next_run(sub))
     if backend() == "supabase":
-        return _sb("POST", "subscriptions", body=sub)[0]
+        try:
+            return _sb("POST", "subscriptions", body=sub)[0]
+        except RuntimeError as exc:
+            if "teams_webhook" in str(exc) or "wa_number" in str(exc):
+                raise RuntimeError("The database is missing the new channel columns. Run supabase_channels.sql once "
+                                   "in Supabase (SQL Editor), then save again.") from exc
+            raise
     data = _read()
     sub["id"] = str(uuid.uuid4())
     sub["created_at"] = schedule.iso(schedule.now_utc())
@@ -181,6 +187,47 @@ def update_delivery(delivery_id: str, changes: dict):
     _write(data)
 
 
+def get_delivery(delivery_id: str) -> dict:
+    """One delivery for the public briefing page (no email address in the result)."""
+    if not re.fullmatch(r"[0-9a-f-]{36}", delivery_id or ""):
+        return {}
+    fields = "id,created_at,format,topics,status,content"
+    if backend() == "supabase":
+        rows = _sb("GET", "deliveries", {"select": fields, "id": f"eq.{delivery_id}", "limit": "1"})
+        return rows[0] if rows else {}
+    for d in _read()["deliveries"]:
+        if d.get("id") == delivery_id:
+            return {k: d.get(k) for k in fields.split(",")}
+    return {}
+
+
+def channel_value(email: str, field: str) -> str:
+    """Teams address or WhatsApp number saved with this person's automations."""
+    for s in list_subscriptions(email):
+        if s.get(field):
+            return str(s[field])
+    return ""
+
+
+def set_channel_value(email: str, field: str, value: str):
+    """Saves the Teams address or WhatsApp number on all automations of this person."""
+    email = email.strip().lower()
+    if backend() == "supabase":
+        try:
+            _sb("PATCH", "subscriptions", {"email": f"eq.{email}"}, {field: value})
+        except RuntimeError as exc:
+            if field in str(exc):
+                raise RuntimeError("The database is missing the new channel columns. Run supabase_channels.sql once "
+                                   "in Supabase (SQL Editor), then try again.") from exc
+            raise
+        return
+    data = _read()
+    for s in data["subscriptions"]:
+        if s["email"] == email:
+            s[field] = value
+    _write(data)
+
+
 def list_deliveries(email: str, limit: int = 30) -> list:
     email = email.strip().lower()
     if backend() == "supabase":
@@ -241,6 +288,10 @@ def ping() -> str:
     if backend() == "supabase":
         _sb("GET", "subscriptions", {"select": "id", "limit": "1"})
         _sb("GET", "deliveries", {"select": "id", "limit": "1"})
+        try:
+            _sb("GET", "subscriptions", {"select": "teams_webhook,wa_number", "limit": "1"})
+        except RuntimeError:
+            return "Supabase reachable. The channel columns are missing: run supabase_channels.sql once in the SQL Editor."
         try:
             _sb("GET", "interactions", {"select": "id", "limit": "1"})
         except RuntimeError:

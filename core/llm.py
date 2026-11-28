@@ -9,9 +9,10 @@ from . import config, kb
 FORMATS = {
     "report": "Research report",
     "insights": "Key insights briefing",
+    "onepager": "Meeting one-pager (PDF)",
     "linkedin": "LinkedIn post draft",
 }
-CHANNELS = {"email": "Email", "telegram": "Telegram"}
+CHANNELS = {"email": "Email", "telegram": "Telegram", "teams": "Microsoft Teams", "whatsapp": "WhatsApp"}
 
 GROUNDING = """You are RetailMind AI, a research assistant for senior marketing leaders at REWE Group, a German grocery retailer.
 Your audience is experienced and short on time. Write in clear, precise business English.
@@ -171,8 +172,8 @@ def parse_automation(text: str, available_topics: list) -> dict:
     system = (
         "You turn a request for a recurring delivery into JSON. Output ONLY a JSON object with these keys:\n"
         f'"topics": list, chosen only from {json.dumps(available_topics)} (empty list means all topics),\n'
-        '"format": one of "report", "insights", "linkedin",\n'
-        '"channel": one of "email", "telegram" (requests for Telegram, WhatsApp, messenger, chat or phone mean "telegram"; LinkedIn post drafts default to "email"),\n'
+        '"format": one of "report", "insights", "onepager" (a one page PDF for a meeting), "linkedin",\n'
+        '"channel": one of "email", "telegram", "teams", "whatsapp" (Microsoft Teams means "teams"; messenger, chat or phone without a name mean "telegram"; LinkedIn post drafts default to "email"),\n'
         '"freq_type": one of "daily", "every_n_days", "weekly",\n'
         '"interval_days": integer, only for every_n_days,\n'
         '"weekday": integer 0 to 6 where 0 is Monday, only for weekly,\n'
@@ -191,8 +192,7 @@ def normalise(d: dict, available_topics: list) -> dict:
     if d.get("understood") is False:
         raise ValueError("This does not look like a request for a recurring delivery.")
     fmt = d.get("format") if d.get("format") in FORMATS else "insights"
-    channel = "telegram" if d.get("channel") == "whatsapp" else d.get("channel")
-    channel = channel if channel in CHANNELS else "email"
+    channel = d.get("channel") if d.get("channel") in CHANNELS else "email"
     freq = d.get("freq_type") if d.get("freq_type") in ("daily", "every_n_days", "weekly") else "weekly"
 
     def _int(value, default, low, high):
@@ -310,6 +310,24 @@ article and name it in based_on. Options are ideas to test, never proven results
  "start_with": "1 to 2 sentences: which option to try first and why (effort versus strength of evidence)",
  "decide_by": "1 to 2 sentences: a simple pilot design and the rule for scaling or stopping, e.g. test stores versus control stores for 4 to 6 weeks"}
 3 to 4 bullets, each based on one of the articles, and 2 options that follow from them. About 300 to 380 words in total.""",
+    "onepager": """Write a one page meeting brief for a marketing leadership meeting. Reply with JSON only:
+{"headline": "the key message in one sentence, max 16 words",
+ "lead": "2 sentences that back up the headline; cite with ids like [R05]",
+ "sections": [{"id": "R05", "mechanism": "2 to 5 words", "what": "1 to 2 short sentences: the finding",
+               "why": "1 short sentence: why it works", "rewe": "1 short sentence for REWE, worded as a hypothesis"}],
+ "takeaway": "1 to 2 sentences for REWE, worded as a hypothesis",
+ "caveat": "1 short sentence on the main limitation",
+ "options": [{"title": "short name of a concrete measure, 3 to 6 words",
+              "action": "1 to 2 sentences: what exactly the team would do in stores, online or in communication",
+              "effort": "low, medium or high",
+              "owner": "the team that would typically own it, e.g. Category management, Pricing, CRM, Store operations, Brand marketing",
+              "measure": "the one KPI that shows whether it works, e.g. unit sales, basket size, redemption rate",
+              "based_on": ["R05"]}],
+ "start_with": "1 to 2 sentences: which option to try first and why (effort versus strength of evidence)",
+ "decide_by": "1 to 2 sentences: a simple pilot design and the rule for scaling or stopping, e.g. test stores versus control stores for 4 to 6 weeks",
+ "questions": ["3 short questions the team should discuss and decide in the meeting"]}
+One section per article in the order given, 2 options, 3 questions. Each option must follow from at least one article
+and name it in based_on. Keep every text short: it must fit on one printed page. About 330 to 420 words in total.""",
 }
 
 
@@ -363,6 +381,7 @@ def generate_brief(fmt: str, topics: list, focus: list, user_name: str = "", tra
         brief["options"].append({"title": txt(o.get("title")), "action": txt(o.get("action")),
                                  "effort": effort if effort in ("low", "medium", "high") else "medium",
                                  "owner": txt(o.get("owner")), "measure": txt(o.get("measure")), "based_on": based})
+    brief["questions"] = [txt(q) for q in (data.get("questions") or []) if isinstance(q, str) and q.strip()][:4]
     brief["start_with"] = txt(data.get("start_with")) if brief["options"] else ""
     brief["decide_by"] = txt(data.get("decide_by")) if brief["options"] else ""
     if not brief["headline"] or not (brief["sections"] or brief["bullets"]):

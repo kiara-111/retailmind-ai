@@ -25,6 +25,8 @@ ICONS = {
     "brain": '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3h0a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3h0a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/>',
     "scale": '<path d="M12 3v18"/><path d="M7 21h10"/><path d="M5 7h14"/><path d="M5 7l-3 7h6z"/><path d="M19 7l-3 7h6z"/>',
     "card": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10"/><path d="M7 13h6"/>',
+    "teams": '<circle cx="9" cy="7" r="3"/><circle cx="17" cy="8" r="2"/><path d="M3 20v-2a5 5 0 0 1 10 0v2"/><path d="M14 20v-1.5a3.5 3.5 0 0 1 7 0V20"/>',
+    "phone": '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
 }
 
 # kind sets the colour: trigger (orange), ai (violet), data (green), logic (grey), output (blue)
@@ -69,12 +71,21 @@ WORKFLOWS = {
              "sub": "Switch", "tool": "Python",
              "what": "Sends the briefing to the channel the reader chose. If Telegram is not connected, it falls back to email.",
              "code": "engine.deliver()"},
-            {"id": "email", "x": 8, "y": -0.75, "kind": "output", "icon": "mail", "title": "Email",
-             "sub": "Gmail SMTP", "tool": "Gmail (SMTP)", "what": "Sends the HTML email with a plain text version.",
+            {"id": "email", "x": 8, "y": -1.5, "kind": "output", "icon": "mail", "title": "Email",
+             "sub": "Gmail SMTP", "tool": "Gmail (SMTP)",
+             "what": "Sends the HTML email with share buttons; the meeting one-pager goes along as a PDF.",
              "code": "channels.send_email()"},
-            {"id": "telegram", "x": 8, "y": 0.75, "kind": "output", "icon": "send", "title": "Telegram",
+            {"id": "telegram", "x": 8, "y": -0.5, "kind": "output", "icon": "send", "title": "Telegram",
              "sub": "Bot API", "tool": "Telegram Bot API", "what": "Sends the message to the reader's connected Telegram chat.",
              "code": "channels.send_telegram()"},
+            {"id": "teams", "x": 8, "y": 0.5, "kind": "output", "icon": "teams", "title": "Microsoft Teams",
+             "sub": "Workflows webhook", "tool": "Microsoft Teams Workflows",
+             "what": "Posts the briefing as an Adaptive Card into the channel the reader connected.",
+             "code": "channels.send_teams()"},
+            {"id": "whatsapp", "x": 8, "y": 1.5, "kind": "output", "icon": "phone", "title": "WhatsApp",
+             "sub": "Meta Cloud API", "tool": "WhatsApp Cloud API",
+             "what": "Sends the approved template with topic and key message, plus a button to the full briefing.",
+             "code": "channels.send_whatsapp()"},
             {"id": "log", "x": 9, "y": 0, "kind": "data", "icon": "list", "title": "Log delivery",
              "sub": "Supabase", "tool": "Supabase (Postgres)",
              "what": "Stores the result, sets the next send time and keeps the text for the Delivery log.",
@@ -86,7 +97,8 @@ WORKFLOWS = {
         ],
         "edges": [["cron", "actions"], ["actions", "due"], ["due", "kb"], ["manual", "kb"], ["kb", "claude", "studies"],
                   ["claude", "check"], ["check", "layout", "citations"], ["layout", "switch"],
-                  ["switch", "email"], ["switch", "telegram"], ["email", "log"], ["telegram", "log"],
+                  ["switch", "email"], ["switch", "telegram"], ["switch", "teams"], ["switch", "whatsapp"],
+                  ["email", "log"], ["telegram", "log"], ["teams", "log"], ["whatsapp", "log"],
                   ["log", "analytics"]],
     },
     "ask": {
@@ -176,7 +188,7 @@ def live_stats(interactions: list, deliveries: list, subs: list) -> dict:
     sent = [d for d in deliveries if d.get("status") == "sent"]
     rated = [r for r in interactions if r.get("rating")]
     avg = sum(r["rating"] for r in rated) / len(rated) if rated else None
-    by_channel = {c: sum(1 for s in subs if s.get("channel") == c) for c in ("email", "telegram")}
+    by_channel = {c: sum(1 for s in subs if s.get("channel") == c) for c in ("email", "telegram", "teams", "whatsapp")}
     kb_label = f"{len(arts)} studies · {len(kb.topics())} topics"
     rating_label = f"{_n(len(rated), 'rating')} · ⌀ {avg:.1f}" if avg else "no ratings yet"
     common = {"kb": kb_label, "claude": llm.model_name()}
@@ -185,6 +197,7 @@ def live_stats(interactions: list, deliveries: list, subs: list) -> dict:
                      "cron": f"last run {_local(sched[0]['created_at'])}" if sched else "no scheduled run yet",
                      "due": _n(len(subs), "automation"),
                      "email": _n(by_channel["email"], "automation"), "telegram": _n(by_channel["telegram"], "automation"),
+                     "teams": _n(by_channel["teams"], "automation"), "whatsapp": _n(by_channel["whatsapp"], "automation"),
                      "log": f"{len(week)} in 7 days" + (f" · {round(100 * len(sent) / len(deliveries))}% ok" if deliveries else ""),
                      "analytics": rating_label},
         "ask": {**common, "store": _n(sum(1 for r in interactions if r.get("kind") == "chat"), "answer") + " stored",
@@ -242,7 +255,7 @@ def run_values(workflow: str, r: dict) -> dict:
         manual = r.get("trigger") == "manual"
         skip += ["cron", "actions", "due"] if manual else ["manual"]
         channel = r.get("channel") or "email"
-        skip.append("telegram" if channel == "email" else "email")
+        skip += [c for c in ("email", "telegram", "teams", "whatsapp") if c != channel]
         v["manual" if manual else "cron"] = {"Started": _local(r.get("created_at")), "Trigger": "Send now" if manual else "Schedule"}
         v["kb"] = {"Topics": topics, "Studies": "; ".join(cites) or "none"}
         v["claude"] = {**claude, "Format": llm.FORMATS.get(r.get("format"), r.get("format") or "")}
@@ -477,7 +490,9 @@ def _epoch_ms(ts) -> int:
 def automation_state(sub: dict, last: dict = None, live_step: str = None, live_since: int = 0) -> dict:
     """Which steps of this automation are done, running or failed. live_step comes from a run in this session,
     last is the newest delivery row of the automation (also written live by the scheduler on GitHub)."""
-    channel = "telegram" if sub.get("channel") in ("telegram", "whatsapp") else "email"
+    channel = sub.get("channel") if sub.get("channel") in ("telegram", "teams", "whatsapp") else "email"
+    if channel == "whatsapp" and not sub.get("wa_number") and str(sub.get("whatsapp") or "").lstrip("-").isdigit():
+        channel = "telegram"  # old automations
     now = schedule.now_utc()
     if live_step:
         trigger, status, step, since = "manual", "running", live_step, live_since
@@ -523,7 +538,8 @@ def automation_labels(sub: dict) -> dict:
     topics = ", ".join(sub.get("topics") or []) or "All topics"
     nxt = schedule.local_str(sub.get("next_run_at")) if sub.get("active") else "paused"
     return {"cron": f"next {nxt}", "due": "this automation", "kb": topics, "claude": llm.FORMATS.get(sub.get("format"), ""),
-            "email": "your inbox", "telegram": "your Telegram chat", "manual": "button below"}
+            "email": "your inbox", "telegram": "your Telegram chat", "teams": "your Teams channel",
+            "whatsapp": "your WhatsApp", "manual": "button below"}
 
 
 def build_live_html(sub: dict, state: dict, dark: bool) -> str:

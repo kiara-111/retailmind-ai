@@ -67,7 +67,9 @@ def to_markdown(b: dict) -> str:
         out.append("")
     if b.get("takeaway"):
         out += [f"**Bottom line (hypothesis):** {b['takeaway']}", ""]
-    out += _practice_lines(b)
+    out += [x for line in _practice_lines(b) if line for x in (line, "")]
+    if b.get("questions"):
+        out += ["**Questions for the meeting**", ""] + [f"{i}. {q}" for i, q in enumerate(b["questions"], 1)] + [""]
     if b.get("caveat"):
         out += [f"*Keep in mind: {b['caveat']}*"]
     return "\n".join(out).strip()
@@ -202,3 +204,54 @@ def _practice_html(b: dict) -> str:
             f'<div style="font-size:13px;color:{MUTED};margin:0 0 4px">Ideas derived from the studies above. '
             f"Each one is a hypothesis to pilot, not a proven result.</div>"
             + "".join(cards) + decide + "</div>")
+
+
+# ---------------------------------------------------------------- share text and Teams card
+def share_text(b: dict) -> str:
+    """Two sentences for chats and forwarding: key message plus the bottom line."""
+    parts = [b.get("headline", "")]
+    if b.get("takeaway"):
+        parts.append(b["takeaway"])
+    return " ".join(p for p in parts if p).strip()
+
+
+def _tb(text: str, **kw) -> dict:
+    return {"type": "TextBlock", "text": text, "wrap": True, **kw}
+
+
+def to_adaptive_card(b: dict, title: str, topics: list, sources: list, link: str) -> dict:
+    """Adaptive Card 1.4 for Microsoft Teams. Long texts are kept short; the full version is one click away."""
+    body = [
+        _tb(f"RETAILMIND AI · {title.upper()}", size="Small", weight="Bolder", color="Good", spacing="None"),
+        _tb(b["headline"], size="Large", weight="Bolder", spacing="Small"),
+        _tb(b["lead"], spacing="Small"),
+    ]
+    for i, s in enumerate(b.get("sections", []), 1):
+        body.append({"type": "Container", "separator": True, "spacing": "Medium", "items": [
+            _tb(f"FINDING {i} · {s['mechanism'].upper()}", weight="Bolder", size="Small", color="Accent"),
+            _tb(s["what"], spacing="Small"),
+            _tb(f"For REWE (hypothesis): {s['rewe']}", spacing="Small", color="Warning"),
+            _tb(f"Source: {_source_line(s['id'])}", size="Small", isSubtle=True, spacing="Small"),
+        ]})
+    for x in b.get("bullets", []):
+        body.append(_tb(f"- {x['text']} ({_cite(x['id'])})", spacing="Small"))
+    if b.get("takeaway"):
+        body.append({"type": "Container", "style": "good", "spacing": "Medium", "items": [
+            _tb("BOTTOM LINE · HYPOTHESIS", size="Small", weight="Bolder"), _tb(b["takeaway"], weight="Bolder")]})
+    if b.get("options"):
+        facts = [{"title": f"Option {chr(65 + i)}", "value": f"{o['title']} · {o['effort']} effort · KPI: {o['measure']}"}
+                 for i, o in enumerate(b["options"])]
+        body += [_tb("OPTIONS TO TEST", size="Small", weight="Bolder", spacing="Medium"), {"type": "FactSet", "facts": facts}]
+        if b.get("start_with"):
+            body.append(_tb(f"Start with: {b['start_with']}", spacing="Small", weight="Bolder"))
+    if b.get("questions"):
+        body.append(_tb("QUESTIONS FOR THE MEETING", size="Small", weight="Bolder", spacing="Medium"))
+        body += [_tb(f"{i}. {q}", spacing="None") for i, q in enumerate(b["questions"], 1)]
+    refs = "  \n".join(s["apa"] for s in sources)
+    body += [_tb("References (APA 7)", size="Small", weight="Bolder", isSubtle=True, spacing="Medium", separator=True),
+             _tb(refs, size="Small", isSubtle=True, spacing="None"),
+             _tb("Written by AI (Claude) from the listed peer reviewed studies. Student prototype, not an official REWE product.",
+                 size="Small", isSubtle=True)]
+    return {"type": "AdaptiveCard", "$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "version": "1.4",
+            "msteams": {"width": "Full"}, "body": body,
+            "actions": [{"type": "Action.OpenUrl", "title": "Read the full briefing", "url": link}]}

@@ -65,11 +65,44 @@ PRESETS = [
     ("Weekly research report on Telegram", {"format": "report", "channel": "telegram", "freq_type": "weekly", "weekday": 4, "hour": 8}),
     ("LinkedIn post draft every Monday", {"format": "linkedin", "channel": "email", "freq_type": "weekly", "weekday": 0, "hour": 8}),
     ("Key insights by email every 3 days", {"format": "insights", "channel": "email", "freq_type": "every_n_days", "interval_days": 3, "hour": 7}),
+    ("Meeting one-pager every Monday by email", {"format": "onepager", "channel": "email", "freq_type": "weekly", "weekday": 0, "hour": 7}),
+    ("Weekly report in a Teams channel", {"format": "report", "channel": "teams", "freq_type": "weekly", "weekday": 4, "hour": 9}),
 ]
 
 
 # ------------------------------------------------------------------ access and profile
+def public_briefing(bid: str):
+    """Read only page for one briefing (link from WhatsApp, Teams, mail). The id is a random UUID."""
+    import markdown as mdlib
+
+    from core import landing
+
+    st.markdown(landing.CSS + landing.BRIEF_CSS, unsafe_allow_html=True)
+    try:
+        d = store.get_delivery(bid)
+    except Exception:
+        d = {}
+    app_url = channels.briefing_url()
+    if not d or d.get("status") != "sent" or not d.get("content"):
+        st.markdown(landing.briefing_page({}, "<h2>Briefing not found</h2><p>This link is not valid any more, or the "
+                    "briefing is still being written. Open RetailMind AI to see your briefings.</p>",
+                    "RetailMind AI", "", {"Open RetailMind AI": app_url}), unsafe_allow_html=True)
+        return
+    body = mdlib.markdown(html.escape(d["content"], quote=False))
+    title = f"{llm.FORMATS.get(d.get('format'), 'Briefing')} · {', '.join(d.get('topics') or []) or 'All topics'}"
+    first = next((ln.lstrip("# ").strip() for ln in d["content"].splitlines() if ln.strip()), "")
+    link = channels.briefing_url(d["id"])
+    links = {"Open RetailMind AI": app_url, "Share in Teams": channels.teams_share_url(link, first),
+             "Forward to my team": channels.forward_mail_url("Worth a look: " + title, first, link)}
+    st.markdown(landing.briefing_page(d, body, html.escape(title), schedule.local_str(d.get("created_at")), links),
+                unsafe_allow_html=True)
+
+
 def gate():
+    bid = st.query_params.get("b")
+    if bid:
+        public_briefing(bid)
+        st.stop()
     code = config.get("APP_ACCESS_CODE")
     if not code or st.session_state.get("authed"):
         return
@@ -98,7 +131,9 @@ def gate():
 def profile_sidebar():
     dark = (getattr(st.context.theme, "type", None) or "light").lower() == "dark"
     st.logo(f"assets/logo_on_{'dark' if dark else 'light'}.png", size="large", icon_image="assets/icon.png")
-    p = st.session_state.setdefault("profile", {"name": "", "email": "", "telegram": ""})
+    p = st.session_state.setdefault("profile", {"name": "", "email": "", "telegram": "", "teams": "", "wa": ""})
+    p.setdefault("teams", "")
+    p.setdefault("wa", "")
     with st.sidebar:
         st.markdown('<div class="rm-side">Profile</div>', unsafe_allow_html=True)
         with st.form("profile_form"):
@@ -113,10 +148,19 @@ def profile_sidebar():
                         p["telegram"] = store.telegram_chat_id(p["email"])
                     except Exception:
                         p["telegram"] = ""
+                    for key, field in (("teams", "teams_webhook"), ("wa", "wa_number")):
+                        try:
+                            p[key] = store.channel_value(p["email"], field)
+                        except Exception:
+                            p[key] = ""
                     st.rerun()
         if p["email"]:
             st.caption(f"Signed in as {p['email']}")
             telegram_box(p)
+            teams_box(p)
+            whatsapp_box(p)
+            if "flash_channel" in st.session_state:
+                st.success(st.session_state.pop("flash_channel"))
         st.divider()
         appearance_toggle()
         st.caption(f"**RetailMind AI**  \n{DISCLAIMER}")
@@ -246,6 +290,116 @@ def telegram_dialog(p: dict):
         pass
     st.session_state.flash_tg = True
     st.rerun()
+
+
+TEAMS_STEPS = """**Each person connects their own channel.** The workflow belongs to you, not to the channel,
+so you can pick any channel or group chat you are a member of (private channels are not supported).
+
+1. **In Microsoft Teams, open the channel** that should receive the briefings. Click the three dots next to the
+   channel name and choose **Workflows**.
+2. **Search for "webhook"** and pick **Send webhook alerts to a channel** (for a group chat: *Send webhook alerts to a chat*).
+3. **Name it "RetailMind"**, check team and channel, then click **Next** and **Add workflow** (Speichern).
+4. **Copy the address** Teams shows at the end (it starts with https://). If you closed the window: Workflows,
+   open your workflow, the address is in the first step *When a Teams webhook request is received*.
+5. **Paste it here and click Connect and send test.** A short card appears in the channel."""
+
+WHATSAPP_STEPS = """WhatsApp only allows business messages that use a template approved by Meta. RetailMind sends the
+**topic and the key message** to WhatsApp, with a button that opens the full briefing in the browser.
+
+1. Enter your **mobile number with country code**, for example +49 176 12345678.
+2. Click **Connect and send test**. A test message arrives on WhatsApp.
+
+During the prototype phase Meta only delivers to numbers that the team has added as test recipients (up to five).
+If nothing arrives, ask the team to add your number in Meta."""
+
+
+def teams_box(p: dict):
+    st.markdown('<div class="rm-side">Microsoft Teams</div>', unsafe_allow_html=True)
+    if p.get("teams"):
+        c1, c2 = st.columns([1.3, 1], vertical_alignment="center")
+        c1.markdown(":green-badge[:material/check: Connected]")
+        if c2.button("Change", key="teams_change", width="stretch"):
+            teams_dialog(p)
+        return
+    st.caption("Post briefings into a Teams channel of your choice.")
+    if st.button("Connect Teams", icon=":material/groups:", width="stretch"):
+        teams_dialog(p)
+
+
+@st.dialog("Connect Microsoft Teams", width="large", icon=":material/groups:")
+def teams_dialog(p: dict):
+    st.markdown(TEAMS_STEPS)
+    url = st.text_input("Workflow address from Teams", type="password", placeholder="https://...",
+                        help="Treat it like a password: anyone with this address can post into your channel.")
+    if st.button("Connect and send test", type="primary", width="stretch"):
+        try:
+            channels.check_teams_url(url)
+            channels.send_teams(url, channels.teams_test_card())
+        except Exception as exc:
+            st.error(str(exc))
+            return
+        p["teams"] = url.strip()
+        try:
+            store.set_channel_value(p["email"], "teams_webhook", p["teams"])
+        except Exception as exc:
+            st.warning(str(exc))
+        st.session_state.flash_channel = "Teams connected. A test card is waiting in your channel."
+        st.rerun()
+
+
+def whatsapp_box(p: dict):
+    st.markdown('<div class="rm-side">WhatsApp</div>', unsafe_allow_html=True)
+    if not channels.whatsapp_ready():
+        st.caption("WhatsApp is not set up yet (see System check).")
+        return
+    if p.get("wa"):
+        c1, c2 = st.columns([1.3, 1], vertical_alignment="center")
+        c1.markdown(":green-badge[:material/check: Connected]")
+        if c2.button("Change", key="wa_change", width="stretch"):
+            whatsapp_dialog(p)
+        return
+    st.caption("Get the key message on WhatsApp, with a link to the full briefing.")
+    if st.button("Connect WhatsApp", icon=":material/chat:", width="stretch"):
+        whatsapp_dialog(p)
+
+
+@st.dialog("Connect WhatsApp", width="large", icon=":material/chat:")
+def whatsapp_dialog(p: dict):
+    st.markdown(WHATSAPP_STEPS)
+    number = st.text_input("Mobile number with country code", placeholder="+49 176 12345678")
+    if st.button("Connect and send test", type="primary", width="stretch"):
+        try:
+            clean = channels.clean_number(number)
+            channels.send_whatsapp(clean, "Connection test", "Your WhatsApp is connected to RetailMind AI.", "")
+        except Exception as exc:
+            st.error(str(exc))
+            return
+        p["wa"] = clean
+        try:
+            store.set_channel_value(p["email"], "wa_number", clean)
+        except Exception as exc:
+            st.warning(str(exc))
+        st.session_state.flash_channel = "WhatsApp connected. A test message is on its way."
+        st.rerun()
+
+
+def share_row(title: str, text: str, link: str, key: str, piece: dict = None, fmt: str = ""):
+    """Share and export buttons under a briefing."""
+    cols = st.columns(3)
+    cols[0].link_button("Share in Teams", channels.teams_share_url(link, text), icon=":material/groups:", width="stretch")
+    cols[1].link_button("Forward to my team", channels.forward_mail_url("Worth a look: " + title, text, link),
+                        icon=":material/forward_to_inbox:", width="stretch")
+    if piece and piece.get("brief") and fmt != "linkedin":
+        from core import onepager
+
+        try:
+            pdf = onepager.build_pdf(piece["brief"], piece["title"], piece.get("topics") or [], piece["sources"])
+            cols[2].download_button("Meeting one-pager (PDF)", pdf, file_name="RetailMind_one-pager.pdf",
+                                    mime="application/pdf", icon=":material/picture_as_pdf:", width="stretch", key=f"pdf_{key}")
+        except Exception as exc:
+            cols[2].caption(f"PDF not available: {exc}")
+    else:
+        cols[2].link_button("Open in browser", link, icon=":material/open_in_new:", width="stretch")
 
 
 def need_profile() -> dict:
@@ -422,11 +576,19 @@ def describe_sub(s: dict) -> str:
 
 
 def save_sub(p: dict, spec: dict):
+    if spec["channel"] == "teams" and not p.get("teams"):
+        st.error("Connect Teams first: click **Connect Teams** in the sidebar and follow the steps.")
+        return
+    if spec["channel"] == "whatsapp" and not p.get("wa"):
+        st.error("Connect WhatsApp first: click **Connect WhatsApp** in the sidebar." if channels.whatsapp_ready()
+                 else "WhatsApp is not set up for this app yet (see System check).")
+        return
     if spec["channel"] == "telegram" and not p.get("telegram"):
         st.error("Connect Telegram first: click **Connect Telegram** in the sidebar and follow the four steps.")
         return
     # the column is still called "whatsapp" in the database; it holds the Telegram chat id
-    sub = {"user_name": p["name"], "email": p["email"], "whatsapp": p.get("telegram", ""), **spec}
+    sub = {"user_name": p["name"], "email": p["email"], "whatsapp": p.get("telegram", ""),
+           "teams_webhook": p.get("teams", ""), "wa_number": p.get("wa", ""), **spec}
     sub["topics"] = spec.get("topics") or []
     try:
         store.add_subscription(sub)
@@ -603,6 +765,12 @@ def show_piece(sub: dict, piece: dict):
     st.markdown("**References (APA 7)**")
     for s in piece["sources"]:
         st.markdown(s["apa_md"])
+    if sub["format"] != "linkedin":
+        from core import brief
+
+        text = brief.share_text(piece["brief"]) if piece.get("brief") else piece["body"][:280]
+        share_row(piece["title"], text, channels.briefing_url(piece.get("delivery_id", "")),
+                  f"piece_{piece.get('delivery_id') or id(piece)}", {**piece, "topics": sub.get("topics") or []}, sub["format"])
     pipeline_panel(piece.get("trace"), "How this briefing was built")
 
 
@@ -945,6 +1113,9 @@ def page_log():
             st.caption(d.get("detail", ""))
             if d.get("content"):
                 st.markdown(d["content"])
+                if ok and d.get("format") != "linkedin":
+                    first = next((ln.lstrip("# ").strip() for ln in d["content"].splitlines() if ln.strip()), "")
+                    share_row(llm.FORMATS.get(d["format"], "Briefing"), first, channels.briefing_url(d["id"]), f"log_{d['id']}")
                 if ok:
                     rate_delivery(d)
 
@@ -957,7 +1128,8 @@ def rate_delivery(d: dict):
         match = None
         try:
             for r in store.list_interactions(300):
-                if r.get("kind") == "delivery" and r.get("answer") == d.get("content"):
+                answer = r.get("answer") or ""
+                if r.get("kind") == "delivery" and answer and (d.get("content") or "").startswith(answer):
                     match = r
                     break
         except Exception:
@@ -988,6 +1160,11 @@ def page_check():
         "Supabase configured" if store.backend() == "supabase" else "Supabase not configured. Automations only live on this computer and the scheduler cannot see them.")
     row("Email", config.has("SMTP_USER", "SMTP_PASSWORD"),
         f"Sender: {config.get('SMTP_USER')}" if config.has("SMTP_USER", "SMTP_PASSWORD") else "SMTP_USER / SMTP_PASSWORD missing")
+    row("Microsoft Teams", True, "No app secret needed. Each person connects their own channel in the sidebar"
+        + (" (you are connected)." if p.get("teams") else "."))
+    row("WhatsApp", channels.whatsapp_ready(),
+        "Meta Cloud API configured" + (" and your number is connected" if p.get("wa") else "")
+        if channels.whatsapp_ready() else "WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID missing (optional channel)")
     row("Telegram", config.has("TELEGRAM_BOT_TOKEN"),
         "Bot token set" + (" and your chat is connected" if p.get("telegram") else ", your chat is not connected yet")
         if config.has("TELEGRAM_BOT_TOKEN") else "TELEGRAM_BOT_TOKEN missing")
@@ -1018,6 +1195,21 @@ def page_check():
     if not p["email"]:
         st.caption("Save your profile in the sidebar to enable the email test, then connect Telegram there.")
 
+    t1, t2, t3 = st.columns(3)
+    if t1.button("Send test to Teams", width="stretch", disabled=not p.get("teams")):
+        try:
+            st.success(channels.send_teams(p["teams"], channels.teams_test_card()))
+        except Exception as exc:
+            st.error(str(exc))
+    if t2.button("Send test WhatsApp", width="stretch", disabled=not p.get("wa")):
+        try:
+            st.success(channels.send_whatsapp(p["wa"], "Connection test", "WhatsApp delivery works.", ""))
+        except Exception as exc:
+            st.error(str(exc))
+
+    st.divider()
+    st.subheader("Connect Microsoft Teams")
+    st.markdown(TEAMS_STEPS)
     st.divider()
     st.subheader("Connect your Telegram")
     st.markdown("Save your profile in the sidebar first. The QR code, the button and your personal code are "

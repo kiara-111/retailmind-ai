@@ -112,6 +112,32 @@ Mit **Test run** prüfen: Erwartet wird Status **204**. Danach erscheint in GitH
 
 Ab dann wird jede Antwort und jeder Bericht gespeichert und kann bewertet werden. Die Seite **Analytics** zeigt Bewertungen, Nutzung, Wissenslücken, die automatische Prüfung und den Export.
 
+## Kanäle Teams und WhatsApp freischalten (einmalig)
+
+1. In Supabase links **SQL Editor**, dann **New query**.
+2. Den Inhalt von `supabase_channels.sql` einfügen und **Run** klicken.
+3. In der App unter System check **Test storage** klicken. Erwartet: "Supabase reachable, all three tables found."
+
+### Microsoft Teams
+
+Keine Schlüssel nötig. Jede Person verbindet in der Seitenleiste unter **Microsoft Teams** ihren eigenen Kanal. Die Schritte stehen im Fenster **Connect Teams**: in Teams beim Kanal über die drei Punkte **Workflows** öffnen, die Vorlage **Webhook-Warnungen an einen Kanal senden** wählen, die angezeigte Adresse kopieren und in der App einfügen. Private Kanäle gehen nicht.
+
+### WhatsApp (Meta Cloud API)
+
+1. Auf developers.facebook.com eine App anlegen, Anwendungsfall **WhatsApp**. Meta legt eine kostenlose Testnummer an.
+2. Unter **WhatsApp, API Setup** die **Phone number ID** notieren und bis zu fünf Empfängernummern hinzufügen und bestätigen.
+3. Im WhatsApp Manager eine Vorlage anlegen: Kategorie **Utility**, Name `retailmind_briefing`, Sprache **English**.
+   * Text: `Your new RetailMind briefing on {{1}} is ready. Key message: {{2}}`
+   * Button **Visit website**, Text `Read the full briefing`, URL dynamisch: `https://retailmind-ai1.streamlit.app/?b={{1}}`
+   * Einreichen und auf die Freigabe warten.
+4. In den Business-Einstellungen einen **Systemnutzer** anlegen, ihm App und WhatsApp-Konto zuweisen und einen Token ohne Ablaufdatum mit den Rechten `whatsapp_business_messaging` und `whatsapp_business_management` erzeugen.
+5. In Streamlit Secrets und in GitHub Secrets eintragen: `WHATSAPP_TOKEN` und `WHATSAPP_PHONE_NUMBER_ID`.
+6. In der App in der Seitenleiste **Connect WhatsApp**, Nummer eingeben, Testnachricht abwarten.
+
+### Teilen und Meeting-One-Pager
+
+Jedes Briefing hat in der App, in der Mail und auf der Briefing-Seite die Knöpfe **Share in Teams** und **Forward to my team**. Das Format **Meeting one-pager (PDF)** schickt eine druckfertige Seite als Anhang (Mail) oder Dokument (Telegram). Jeder andere Bericht lässt sich in der App ebenfalls als One-Pager herunterladen.
+
 ## Wissensbasis pflegen
 
 Die Datei `knowledge_base.xlsx` ist euer Datenfundament. Auf dem Blatt "How to fill in" stehen die Regeln. Nach dem Bearbeiten die Datei im Repository über **Add file, Upload files** ersetzen. Die App lädt sich danach selbst neu.
@@ -122,7 +148,7 @@ Die 14 Starteinträge habe ich aus dem Gedächtnis angelegt, damit die App testb
 
 * **Kein eigenes Sprachmodell.** Ein bestehendes Modell antwortet ausschließlich auf Basis eurer geprüften Artikel und nennt die Quelle.
 * **Fester Datensatz.** Die Automatisierungen gehen die Artikel der Reihe nach durch. Nach einem Durchlauf beginnen sie von vorn. Neue Inhalte gibt es nur, wenn ihr Artikel ergänzt.
-* **Telegram statt WhatsApp.** Die WhatsApp Testumgebung von Twilio erlaubt über die Schnittstelle nur feste Vorlagen, keinen freien Text. Im echten Betrieb bräuchte WhatsApp von Meta genehmigte Vorlagen. Telegram liefert ohne diese Einschränkung. Ist Telegram nicht verbunden, kommt der Bericht per Mail.
+* **WhatsApp nur als Kurzfassung.** WhatsApp erlaubt geschäftliche Nachrichten nur über von Meta genehmigte Vorlagen. RetailMind schickt deshalb Thema und Kernaussage mit einem Link zum vollständigen Briefing. Die Testnummer erreicht höchstens fünf freigegebene Empfänger. Den vollständigen Text liefern Mail, Telegram und Teams. Ist ein Kanal nicht verbunden, kommt der Bericht per Mail.
 * **LinkedIn wird nicht automatisch veröffentlicht.** Der Entwurf kommt zum gewählten Zeitpunkt, veröffentlicht wird mit einem Klick durch die Person selbst.
 * **Zeitplaner mit Verzögerung.** GitHub startet zweimal pro Stunde und manchmal einige Minuten später.
 * **Anmeldung ohne Passwort.** Wer den Zugangscode und eine Mailadresse kennt, sieht die Automatisierungen dieser Adresse. Für einen Prototyp in Ordnung, für den echten Einsatz nicht.

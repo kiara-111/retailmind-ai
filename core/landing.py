@@ -197,3 +197,35 @@ flow works for any firm that must stay current with research.</p></div></div></s
 <footer class="rm-foot"><div>{brand()}<div style="margin-top:.6rem">Enter your access code in the top right to start.</div></div>
 <div style="max-width:34rem">Student prototype, CBS International Business School. Not an official REWE product.
 Briefings are written by AI (Claude) from the listed studies; check them before you act on them.</div></footer></div>"""
+
+
+BRIEF_CSS = f"""<style>
+.rm-brief-wrap{{max-width:880px;margin:2.2rem auto 3rem;padding:0 1.4rem}}
+.rm-brief-meta{{font:500 .78rem "RM Mono",monospace;letter-spacing:.06em;text-transform:uppercase;color:rgba(241,238,230,.7);margin:.8rem 0 1.2rem}}
+.rm-brief{{background:{PAPER};color:{INK};padding:2rem 2.2rem;clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,0 100%)}}
+.rm-brief h2{{font:700 1.7rem/1.15 "RM Display",sans-serif;text-transform:uppercase;margin:0 0 1rem;color:{INK}}}
+.rm-brief h3{{font:600 1.05rem "RM Display",sans-serif;text-transform:uppercase;letter-spacing:.04em;margin:1.6rem 0 .5rem;color:{GREEN}}}
+.rm-brief p,.rm-brief li{{font:400 .92rem/1.7 "RM Mono",monospace;color:{INK}}}
+.rm-brief strong{{font-weight:600}}.rm-brief a{{color:{GREEN}}}
+.rm-brief em{{color:#55605A}}
+.rm-actions{{display:flex;flex-wrap:wrap;gap:.6rem;margin:1.4rem 0 0}}
+.rm-actions a{{font:600 .8rem "RM Display",sans-serif;text-transform:uppercase;letter-spacing:.06em;text-decoration:none!important;
+  padding:.6rem 1rem;border:1px solid rgba(241,238,230,.35);color:{PAPER}!important}}
+.rm-actions a.main{{background:{AMBER};border-color:{AMBER};color:{INK}!important;clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,0 100%)}}
+.rm-brief-foot{{font:400 .74rem/1.6 "RM Mono",monospace;color:rgba(241,238,230,.6);margin-top:1.6rem}}
+</style>"""
+
+
+def briefing_page(d: dict, body_html: str, title: str, when: str, links: dict) -> str:
+    acts = "".join(f'<a class="{"main" if i == 0 else ""}" href="{escape_attr(u)}" target="_blank">{label}</a>'
+                   for i, (label, u) in enumerate(links.items()))
+    return f"""<div class="rm-brief-wrap">{brand()}
+<div class="rm-brief-meta">{title} · {when}</div>
+<div class="rm-brief">{body_html}</div>
+<div class="rm-actions">{acts}</div>
+<div class="rm-brief-foot">Written by AI (Claude) from peer reviewed studies, see references. Check before you act on it.
+Student prototype, CBS International Business School. Not an official REWE product.</div></div>"""
+
+
+def escape_attr(text: str) -> str:
+    return (text or "").replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
