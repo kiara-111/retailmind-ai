@@ -5,6 +5,7 @@ All references are formatted in APA 7 with a DOI link.
 import html
 import os
 import re
+import time
 from functools import lru_cache
 
 from openpyxl import load_workbook
@@ -57,8 +58,58 @@ def _load(mtime: float):
     return tuple(articles)
 
 
+_EXTRA = {"at": 0.0, "rows": []}
+EXTRA_TTL = 60  # seconds; sources added in the app are re-read at most once a minute
+
+
+def _clean_added(a: dict) -> dict:
+    out = {k: str(a.get(k) or "").strip() for k in list(COLUMNS) + list(OPTIONAL)}
+    out["id"] = a["id"]
+    out["doi"] = re.sub(r"^https?://(dx\.)?doi\.org/", "", out["doi"])
+    out["checked_by"] = out["checked_by"] or f"Added in the app by {a.get('added_by') or 'the team'}; team check open"
+    out["checked"] = False
+    out["source"] = "app"
+    out["added_by"] = a.get("added_by", "")
+    return out
+
+
+def added_articles(force: bool = False) -> list:
+    """Sources the team added in the app (stored in the database). Empty if storage is not reachable."""
+    if force or time.time() - _EXTRA["at"] > EXTRA_TTL:
+        try:
+            from . import store
+
+            _EXTRA["rows"] = [_clean_added(a) for a in store.list_articles() if a.get("id") and a.get("title")]
+        except Exception:
+            _EXTRA["rows"] = _EXTRA["rows"] if _EXTRA["at"] else []
+        _EXTRA["at"] = time.time()
+    return list(_EXTRA["rows"])
+
+
+def refresh():
+    added_articles(force=True)
+
+
 def articles() -> list:
-    return list(_load(os.path.getmtime(KB_PATH)))
+    base = list(_load(os.path.getmtime(KB_PATH)))
+    known = {a["id"] for a in base}
+    return base + [a for a in added_articles() if a["id"] not in known]
+
+
+def next_id() -> str:
+    numbers_used = [int(a["id"][1:]) for a in articles() if re.fullmatch(ID_RE, a["id"])]
+    return f"R{(max(numbers_used) + 1) if numbers_used else 1:02d}"
+
+
+def find_duplicate(doi: str, title: str) -> dict:
+    doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", (doi or "").strip()).lower()
+    norm = lambda t: re.sub(r"[^a-z0-9]", "", (t or "").lower())
+    for a in articles():
+        if doi and a["doi"].lower() == doi:
+            return a
+        if title and norm(a["title"]) == norm(title):
+            return a
+    return {}
 
 
 def by_id() -> dict:
@@ -66,8 +117,13 @@ def by_id() -> dict:
 
 
 def ordered() -> list:
-    """Articles in reference-list order. IDs are assigned alphabetically, so ID order equals APA order."""
-    return sorted(articles(), key=lambda a: a["id"])
+    """Articles in APA 7 reference-list order: first author's surname, then year, then title.
+    (The original IDs were assigned alphabetically; sources added later get the next free ID.)"""
+    def key(a):
+        names = [x.lower() for x in _authors(a)]  # surname first, then initials, then co-authors (APA 7)
+        return (names, a["year"], a["title"].lower())
+
+    return sorted(articles(), key=key)
 
 
 def numbers() -> dict:
@@ -126,6 +182,8 @@ def _author_list(a: dict) -> str:
     if len(names) > 20:  # APA 7: first 19, ellipsis, last author
         names = names[:19] + ["…", names[-1]]
         return ", ".join(names[:-2]) + ", … " + names[-1]
+    if not names:
+        return "[Authors]"
     if len(names) == 1:
         return names[0]
     return ", ".join(names[:-1]) + ", & " + names[-1]

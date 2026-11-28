@@ -138,6 +138,15 @@ Keine Schlüssel nötig. Jede Person verbindet in der Seitenleiste unter **Micro
 
 Jedes Briefing hat in der App, in der Mail und auf der Briefing-Seite die Knöpfe **Share in Teams** und **Forward to my team**. Das Format **Meeting one-pager (PDF)** schickt eine druckfertige Seite als Anhang (Mail) oder Dokument (Telegram). Jeder andere Bericht lässt sich in der App ebenfalls als One-Pager herunterladen.
 
+## Quellen in der App ergänzen (einmalig freischalten)
+
+1. In Supabase **SQL Editor**, **New query**, den Inhalt von `supabase_sources.sql` einfügen und **Run** klicken.
+2. In der App unter **Knowledge base** den Schalter **Add a source** einschalten. Drei Wege:
+   * **Upload PDF:** PDF hineinziehen, **Read the PDF** klicken. Die App findet die DOI, holt die Referenz von Crossref und lässt Claude die Zusammenfassung aus dem Volltext entwerfen. Die PDF wird nicht gespeichert.
+   * **Find by DOI or title:** DOI oder Titel eingeben, Treffer mit **Use** übernehmen.
+   * **Enter manually:** alles selbst eintragen, die APA-7-Referenz entsteht beim Tippen.
+3. Alles prüfen und **Save to knowledge base** klicken. Die Quelle bekommt die nächste freie Nummer (R40, R41 ...), ist als "team check open" markiert und wird ab sofort in Antworten und Briefings genutzt.
+
 ## Wissensbasis pflegen
 
 Die Datei `knowledge_base.xlsx` ist euer Datenfundament. Auf dem Blatt "How to fill in" stehen die Regeln. Nach dem Bearbeiten die Datei im Repository über **Add file, Upload files** ersetzen. Die App lädt sich danach selbst neu.

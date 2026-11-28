@@ -298,3 +298,38 @@ def ping() -> str:
             return "Supabase reachable. The analytics table is missing: run supabase_analytics.sql once in the SQL Editor."
         return "Supabase reachable, all three tables found."
     return "Local file storage (only for trying things out on one computer)."
+
+
+# ---------------------------------------------------------------- sources added in the app
+def list_articles() -> list:
+    if backend() == "supabase":
+        rows = _sb("GET", "articles", {"select": "id,created_at,added_by,data", "order": "id.asc"})
+    else:
+        rows = _read().get("articles", [])
+    return [{**(r.get("data") or {}), "id": r["id"], "added_by": r.get("added_by", ""),
+             "added_at": r.get("created_at", ""), "source": "app"} for r in rows]
+
+
+def add_article(article_id: str, data: dict, added_by: str):
+    row = {"id": article_id, "added_by": added_by, "data": data}
+    if backend() == "supabase":
+        try:
+            _sb("POST", "articles", body=row)
+        except RuntimeError as exc:
+            if "articles" in str(exc) and ("not find" in str(exc) or "does not exist" in str(exc) or "42P01" in str(exc)):
+                raise RuntimeError("The database has no table for added sources yet. Run supabase_sources.sql once "
+                                   "in Supabase (SQL Editor), then save again.") from exc
+            raise
+        return
+    data_all = _read()
+    data_all.setdefault("articles", []).append({**row, "created_at": schedule.iso(schedule.now_utc())})
+    _write(data_all)
+
+
+def delete_article(article_id: str):
+    if backend() == "supabase":
+        _sb("DELETE", "articles", {"id": f"eq.{article_id}"})
+        return
+    data_all = _read()
+    data_all["articles"] = [r for r in data_all.get("articles", []) if r["id"] != article_id]
+    _write(data_all)

@@ -1217,6 +1217,161 @@ def page_analytics():
 
 
 # ------------------------------------------------------------------ page: knowledge base
+SRC_KEYS = ["title", "authors", "year", "journal", "volume", "issue", "pages", "doi", "topic", "mechanism", "findings",
+            "method", "limitations", "relevance"]
+NEW_TOPIC = "New topic ..."
+
+
+def load_draft(draft: dict, origin: str, note: str = ""):
+    """Puts a draft into the editor fields."""
+    for k in SRC_KEYS:
+        st.session_state[f"src_{k}"] = str(draft.get(k) or "")
+    topic = st.session_state["src_topic"]
+    st.session_state["src_topic_pick"] = topic if topic in kb.topics() else (NEW_TOPIC if topic else kb.topics()[0])
+    st.session_state["src_topic_new"] = "" if topic in kb.topics() else topic
+    st.session_state["src_draft"] = {"origin": origin, "note": note, "type": draft.get("type", ""),
+                                     "peer_reviewed": draft.get("peer_reviewed", ""),
+                                     "peer_review_note": draft.get("peer_review_note", "")}
+    st.session_state.pop("src_confirm", None)
+
+
+def clear_source_state():
+    for k in list(st.session_state):
+        if k.startswith("src_") and k not in ("src_open", "src_mode"):
+            del st.session_state[k]
+
+
+def add_source_panel():
+    from core import sources
+
+    modes = {"pdf": ":material/upload_file: Upload PDF", "find": ":material/search: Find by DOI or title",
+             "manual": ":material/edit_note: Enter manually"}
+    mode = st.segmented_control("How do you want to add it?", list(modes), format_func=modes.get, key="src_mode") or "pdf"
+    if mode == "pdf":
+        st.caption("Drag the article PDF here. RetailMind reads it, finds the DOI, fetches the reference from Crossref "
+                   "and lets Claude draft the summary. The PDF itself is not stored.")
+        up = st.file_uploader("Article PDF", type=["pdf"], label_visibility="collapsed")
+        if up is not None and st.button("Read the PDF", type="primary", icon=":material/auto_awesome:"):
+            with st.spinner("Reading the article and drafting the entry ..."):
+                try:
+                    text = sources.pdf_text(up.getvalue())
+                    if len(text) < 500:
+                        raise RuntimeError("This PDF has no readable text (probably a scan). Use Find by DOI or Enter manually.")
+                    doi = sources.find_doi(text)
+                    known, note = {}, ""
+                    if doi:
+                        try:
+                            known = sources.lookup_doi(doi)
+                            note = f"Reference data from Crossref (DOI {doi})."
+                        except Exception as exc:
+                            note = f"DOI {doi} found, but Crossref could not be reached ({exc}). Check the reference fields."
+                    else:
+                        note = "No DOI found in the PDF. Check the reference fields carefully."
+                    draft = sources.analyse(text, known)
+                    draft["type"] = known.get("type", "")
+                    load_draft(draft, "pdf", note + " Summary drafted by Claude from the full text.")
+                except Exception as exc:
+                    st.error(str(exc))
+    elif mode == "find":
+        q = st.text_input("DOI or title", placeholder="10.1016/j.jretai.2019.02.004  or  Choice overload in grocery shopping")
+        if st.button("Search", icon=":material/search:") and q.strip():
+            try:
+                if sources.find_doi(q) or q.strip().lower().startswith(("10.", "https://doi.org/")):
+                    st.session_state.src_hits = [sources.lookup_doi(sources.find_doi(q) or q.strip())]
+                else:
+                    st.session_state.src_hits = sources.search(q.strip())
+            except Exception as exc:
+                st.session_state.src_hits = []
+                st.error(f"Search failed: {exc}")
+        for n, hit in enumerate(st.session_state.get("src_hits", [])):
+            c1, c2 = st.columns([5, 1], vertical_alignment="center")
+            c1.markdown(kb.reference(sources.as_article(hit), "md"))
+            if c2.button("Use", key=f"hit_{n}", width="stretch"):
+                draft, note = dict(hit), "Reference data from Crossref."
+                if hit.get("abstract"):
+                    with st.spinner("Drafting the summary from the abstract ..."):
+                        try:
+                            draft = {**sources.analyse(hit["abstract"], hit), "type": hit.get("type", "")}
+                            note += " Summary drafted by Claude from the abstract only: check it against the full text."
+                        except Exception as exc:
+                            note += f" Summary could not be drafted ({exc})."
+                else:
+                    note += " Crossref has no abstract: write the summary yourself or upload the PDF."
+                load_draft(draft, "search", note)
+                st.session_state.src_hits = []
+                st.rerun()
+    else:
+        st.caption("Type the reference data and the summary yourself. The APA 7 reference is built while you type.")
+        if st.button("Start an empty entry", icon=":material/edit_note:"):
+            load_draft({"topic": kb.topics()[0]}, "manual")
+            st.rerun()
+
+    meta = st.session_state.get("src_draft")
+    if not meta:
+        return
+    st.divider()
+    st.markdown("#### Review and save")
+    if meta.get("note"):
+        st.info(meta["note"])
+    st.text_input("Authors", key="src_authors", help="Surname, initials; separated by semicolons. Example: Smith, J. A.; Lee, K.")
+    c1, c2 = st.columns([1, 3])
+    c1.text_input("Year", key="src_year")
+    c2.text_input("Journal", key="src_journal")
+    st.text_input("Title", key="src_title")
+    c1, c2, c3, c4 = st.columns([1, 1, 1.4, 2.6])
+    c1.text_input("Volume", key="src_volume")
+    c2.text_input("Issue", key="src_issue")
+    c3.text_input("Pages", key="src_pages", help="12–34 or Article 1234")
+    c4.text_input("DOI", key="src_doi")
+    draft = {k: st.session_state.get(f"src_{k}", "") for k in SRC_KEYS}
+    st.markdown("**APA 7 preview**")
+    st.markdown(f'<div class="rm-hypothesis" style="border-style:solid">{kb.reference(sources.preview(draft), "html")}</div>',
+                unsafe_allow_html=True)
+    c1, c2 = st.columns(2)
+    pick = c1.selectbox("Topic", kb.topics() + [NEW_TOPIC], key="src_topic_pick")
+    new_topic = c2.text_input("New topic name", key="src_topic_new", disabled=pick != NEW_TOPIC)
+    draft["topic"] = new_topic.strip() if pick == NEW_TOPIC else pick
+    st.text_input("Mechanism", key="src_mechanism")
+    st.text_area("Key findings", key="src_findings", height=110)
+    st.text_area("Method and sample", key="src_method", height=80)
+    st.text_area("Limitations", key="src_limitations", height=80)
+    st.text_area("Relevance for REWE (hypothesis)", key="src_relevance", height=80)
+    draft.update({k: st.session_state.get(f"src_{k}", "") for k in ("mechanism", "findings", "method", "limitations", "relevance")})
+    risky = (meta.get("type") and meta["type"] != "journal-article") or meta.get("peer_reviewed") in ("no", "unclear")
+    if risky:
+        why = (f"Crossref lists this as *{meta['type']}*." if meta.get("type") and meta["type"] != "journal-article"
+               else meta.get("peer_review_note") or "It is not clear whether this article is peer reviewed.")
+        st.warning(f"The knowledge base takes peer reviewed journal articles only. {why}")
+        st.checkbox("I checked: this is a peer reviewed journal article.", key="src_confirm")
+    c1, c2, _ = st.columns([1.2, 1, 2])
+    if c1.button("Save to knowledge base", type="primary", icon=":material/library_add:"):
+        issues = sources.problems(draft)
+        dup = kb.find_duplicate(draft["doi"], draft["title"])
+        if dup:
+            issues.append(f"This article is already in the knowledge base as {dup['id']}.")
+        if risky and not st.session_state.get("src_confirm"):
+            issues.append("Please confirm that the article is peer reviewed.")
+        if issues:
+            st.error("  \n".join(issues))
+        else:
+            p = st.session_state.get("profile") or {}
+            new_id = kb.next_id()
+            data = sources.as_article(draft, new_id)
+            data.pop("checked", None)
+            data["checked_by"] = f"Added in the app by {p.get('name') or p.get('email') or 'the team'}; team check open"
+            try:
+                store.add_article(new_id, {k: v for k, v in data.items() if k != "id"}, p.get("email", ""))
+                kb.refresh()
+                clear_source_state()
+                st.session_state.src_saved = f"Saved as {new_id}. It is used in answers and briefings from now on."
+                st.rerun()
+            except Exception as exc:
+                st.error(str(exc))
+    if c2.button("Discard"):
+        clear_source_state()
+        st.rerun()
+
+
 def page_kb():
     header("Knowledge base", "The fixed foundation of every answer and every delivery: peer reviewed journal articles only.")
     items = kb.articles()
@@ -1224,11 +1379,17 @@ def page_kb():
     c1.metric("Peer reviewed articles", len(items))
     c2.metric("Topics", len(kb.topics()))
     c3.metric("Read from source", f"{sum(a['checked'] for a in items)} of {len(items)}")
+    if "src_saved" in st.session_state:
+        st.success(st.session_state.pop("src_saved"))
+    if st.toggle(":material/library_add: Add a source", key="src_open"):
+        with st.container(border=True):
+            add_source_panel()
     selected = st.multiselect("Topic", kb.topics(), placeholder="All topics")
     for a in sorted(kb.by_topics(selected), key=lambda x: x["id"]):
         with st.expander(f"{a['id']}  ·  {kb.short_cite(a)}  ·  {a['title']}"):
             check = ":green-badge[:material/verified: Read from source]" if a["checked"] else ":orange-badge[:material/help: Not yet verified]"
-            st.markdown(f":gray-badge[{a['topic']}] {check}")
+            added = "  :blue-badge[:material/library_add: Added in the app]" if a.get("source") == "app" else ""
+            st.markdown(f":gray-badge[{a['topic']}] {check}{added}")
             st.markdown(f"**Mechanism:** {a['mechanism']}")
             st.markdown(f"**Key findings:** {a['findings']}")
             st.markdown(f"**Method and sample:** {a['method']}")
@@ -1237,6 +1398,17 @@ def page_kb():
             st.markdown(f"**Reference (APA 7):** {kb.reference(a, 'md')}")
             if a.get("url"):
                 st.caption(f"Accessed via: {a['url']}")
+            if a.get("source") == "app":
+                st.caption(a.get("checked_by", ""))
+                with st.popover("Remove", icon=":material/delete:"):
+                    st.write(f"Remove {a['id']} from the knowledge base? Briefings that already cite it keep their text.")
+                    if st.button("Yes, remove", key=f"rm_{a['id']}", type="primary"):
+                        try:
+                            store.delete_article(a["id"])
+                            kb.refresh()
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(str(exc))
     st.divider()
     st.subheader("Bibliography (APA 7)")
     ordered = kb.ordered()
