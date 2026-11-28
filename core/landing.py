@@ -97,9 +97,45 @@ CSS = f"""<style>
   .rm-hero-bottom{{position:relative;left:auto;right:auto;bottom:auto;grid-template-columns:1fr;gap:1.4rem;padding:0}}
   .rm-hero-text{{background:{PAPER};padding:1rem 1.1rem}}
   .rm-h1{{font-size:2.5rem}}.rm-h1 .l2{{padding-left:1.2rem;gap:.6rem}}.rm-h1 .l2::before{{width:1.2rem}}
-  .rm-h2 .l2{{padding-left:1.2rem}}[data-testid="stLayoutWrapper"]:has(> .st-key-rm_top){{position:relative}}
+  .rm-h2{{font-size:1.9rem}}.rm-h2 .l2{{padding-left:1.2rem}}[data-testid="stLayoutWrapper"]:has(> .st-key-rm_top){{position:relative}}
   .rm-tok{{display:none}}.rm-g3,.rm-g4{{grid-template-columns:1fr}}.rm-nav{{display:none}}.rm-foot{{flex-direction:column}}}}
 @media (prefers-reduced-motion:reduce){{.rm-mark{{animation:none}}}}
+/* scroll driven motion (CSS only). Browsers without support simply show everything static. */
+[data-testid="stMain"]{{scroll-behavior:smooth}}
+@media (prefers-reduced-motion:no-preference){{
+@supports (animation-timeline:view()){{
+  @keyframes rmRise{{from{{opacity:0;translate:0 60px}}to{{opacity:1;translate:0 0}}}}
+  @keyframes rmLine{{from{{scale:0 1}}to{{scale:1 1}}}}
+  @keyframes rmMarkOut{{to{{translate:-40% -120px;scale:.55;rotate:-14deg;opacity:.15}}}}
+  @keyframes rmL1Out{{to{{translate:-90px 0;opacity:.2}}}}
+  @keyframes rmL2Out{{to{{translate:120px 0;opacity:.2}}}}
+  @keyframes rmFadeOut{{to{{opacity:0;translate:0 -40px}}}}
+  @keyframes rmDim{{to{{opacity:1}}}}
+  @keyframes rmBar{{to{{background:rgba(12,26,20,.94);border-bottom-color:rgba(91,192,140,.35)}}}}
+  @keyframes rmTok{{to{{translate:0 -160px;opacity:0}}}}
+  .rm-hero::before{{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:{INK};opacity:0;
+    animation:rmDim linear both;animation-timeline:scroll(nearest);animation-range:0px 85vh}}
+  .rm-mark{{animation:rmfloat 7s ease-in-out infinite,rmMarkOut linear both;animation-timeline:auto,scroll(nearest);animation-range:normal,0px 80vh}}
+  .rm-h1 .l1{{display:block;animation:rmL1Out linear both;animation-timeline:scroll(nearest);animation-range:40px 70vh}}
+  .rm-h1 .l2{{animation:rmL2Out linear both;animation-timeline:scroll(nearest);animation-range:40px 70vh}}
+  .rm-hero-text,.rm-hero .rm-chip{{animation:rmFadeOut linear both;animation-timeline:scroll(nearest);animation-range:0px 55vh}}
+  .rm-tok{{animation:rmTok linear both;animation-timeline:scroll(nearest);animation-range:0px 80vh}}
+  /* the hero stays pinned and the sections slide over it like a curtain */
+  @media (min-width:901px){{
+    [data-testid="stElementContainer"]:has(.rm-hero){{position:sticky;top:62px;z-index:0}}
+    [data-testid="stElementContainer"]:has(.rm-sec){{position:relative;z-index:2;background:{INK};
+      box-shadow:0 -40px 60px rgba(12,26,20,.9);border-top:1px solid rgba(241,238,230,.08)}}
+  }}
+  .rm-sec .rm-chip,.rm-h2,.rm-call,.rm-step,.rm-card{{animation:rmRise linear both;animation-timeline:view();animation-range:entry 5% cover 28%}}
+  .rm-g3>:nth-child(2),.rm-g4>:nth-child(2){{animation-range:entry 15% cover 33%}}
+  .rm-g3>:nth-child(3),.rm-g4>:nth-child(3){{animation-range:entry 25% cover 38%}}
+  .rm-g4>:nth-child(4){{animation-range:entry 35% cover 43%}}
+  .rm-h2 .l2::before,.rm-step{{transform-origin:left}}
+  .rm-h2 .l2::before{{animation:rmLine linear both;animation-timeline:view();animation-range:entry 30% cover 40%}}
+  [data-testid="stLayoutWrapper"]:has(> .st-key-rm_top){{scroll-timeline:none}}
+  .st-key-rm_top{{animation:rmBar linear both;animation-timeline:scroll(nearest);animation-range:0px 160px}}
+}}}}
+@media (max-width:900px){{.rm-mark{{animation:none!important}}}}
 </style>"""
 
 
@@ -118,7 +154,7 @@ def hero(n_articles: int, n_topics: int) -> str:
     return f"""<div class="rm-land"><section class="rm-hero" id="top"><div class="rm-wrap">{tok_html}
 <div class="rm-mark" aria-hidden="true">{MARK_DARK}</div>
 <div class="rm-hero-bottom"><div><div class="rm-chip"><span>Research briefings for</span><i></i></div>
-<h1 class="rm-h1">Marketing<span class="l2">leadership</span></h1></div>
+<h1 class="rm-h1"><span class="l1">Marketing</span><span class="l2">leadership</span></h1></div>
 <p class="rm-hero-text">Marketing teams are expected to decide on evidence, but nobody has time to read journals.
 RetailMind AI turns peer reviewed studies on consumer psychology into short, sourced briefings and delivers them
 automatically, when and where you want them.</p></div></div></section></div>"""
