@@ -142,10 +142,16 @@ _TASKS = {
     ),
     ("linkedin", "any"): (
         "Write a LinkedIn post a senior marketing leader could publish under their own name, 120 to 170 words, first "
-        "person, plain text without Markdown. Open with a concrete observation, explain the finding "
-        "and the mechanism, cite the study once with its article id in square brackets, e.g. [R03], share one considered takeaway for grocery retail "
-        "worded as a personal view, and end with a genuine question to the network. No hashtags inside the text, "
-        "add 3 fitting hashtags on the last line. No emojis. Do not present REWE internal plans."
+        "person, plain text without Markdown.\n"
+        "Line 1 is a headline: one fitting emoji, a space, then at most 10 words that state the key insight. No full stop.\n"
+        "Then an empty line. Then short paragraphs of one to three sentences, separated by empty lines: open with a "
+        "concrete observation, explain the finding and the mechanism, cite the study once with its article id in square "
+        "brackets, e.g. [R03], share one considered takeaway for grocery retail worded as a personal view, and end with a "
+        "genuine question to the network.\n"
+        "Emojis: besides the headline use 3 or 4 fitting emojis, each at the very start of a paragraph as a visual marker "
+        "(for example 📊 for the finding, 🧠 for the mechanism, 🛒 for the retail takeaway, 💬 for the question). Never put "
+        "emojis inside a sentence and never use more than one per paragraph.\n"
+        "Last line: 3 fitting hashtags. Do not present REWE internal plans."
     ),
 }
 
@@ -162,9 +168,37 @@ def generate(fmt: str, channel: str, topics: list, focus: list, user_name: str =
     text = clean(ask(system, [{"role": "user", "content": user}], max_tokens=1400))
     stats = {}
     text = kb.apply_citations(text, [a["id"] for a in focus], stats)[0]
+    if fmt == "linkedin":
+        text = linkedin_headline(text)
     if trace is not None:
         trace.update(last_usage(), **stats)
     return text
+
+
+def bold_unicode(text: str) -> str:
+    """LinkedIn has no formatting, so headlines use the Unicode 'mathematical sans bold' letters, which every
+    device shows in bold. Emojis, umlauts and punctuation stay as they are."""
+    out = []
+    for ch in text:
+        if "A" <= ch <= "Z":
+            out.append(chr(0x1D5D4 + ord(ch) - ord("A")))
+        elif "a" <= ch <= "z":
+            out.append(chr(0x1D5EE + ord(ch) - ord("a")))
+        elif "0" <= ch <= "9":
+            out.append(chr(0x1D7EC + ord(ch) - ord("0")))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def linkedin_headline(text: str) -> str:
+    """Sets the first line of a LinkedIn draft in bold and makes sure an empty line follows it."""
+    lines = text.strip().splitlines()
+    if not lines:
+        return text
+    head = lines[0].strip().strip("*#").strip().rstrip(".")
+    rest = "\n".join(lines[1:]).strip()
+    return f"{bold_unicode(head)}\n\n{rest}" if rest else bold_unicode(head)
 
 
 # ---------- natural language automation setup ----------
