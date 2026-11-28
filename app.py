@@ -756,6 +756,34 @@ def flow_view(slot, s: dict, last: dict = None, live_step: str = None, since: in
     slot.iframe(workflow.build_live_html(s, state, dark), height=228)
 
 
+SORTS = {
+    "Next delivery": "next",
+    "Newest first": "newest",
+    "Oldest first": "oldest",
+    "Topic (A to Z)": "topic",
+    "Channel": "channel",
+    "Format": "format",
+}
+
+
+def sort_subs(subs: list, label: str) -> list:
+    """Sorts the automations for the list. Paused ones go to the end when sorting by next delivery."""
+    mode = SORTS.get(label, "next")
+    created = lambda s: s.get("created_at") or ""
+    topic = lambda s: (", ".join(sorted(s.get("topics") or [])) or "~ all topics").lower()
+    if mode == "newest":
+        return sorted(subs, key=created, reverse=True)
+    if mode == "oldest":
+        return sorted(subs, key=created)
+    if mode == "topic":
+        return sorted(subs, key=lambda s: (topic(s), s.get("next_run_at") or ""))
+    if mode == "channel":
+        return sorted(subs, key=lambda s: (llm.CHANNELS.get(s.get("channel"), s.get("channel") or ""), s.get("next_run_at") or ""))
+    if mode == "format":
+        return sorted(subs, key=lambda s: (llm.FORMATS.get(s.get("format"), s.get("format") or ""), s.get("next_run_at") or ""))
+    return sorted(subs, key=lambda s: (not s.get("active"), s.get("next_run_at") or "9999"))
+
+
 def automation_list(p: dict, was_hot: bool):
     try:
         subs, last = automation_data(p["email"])
@@ -764,7 +792,10 @@ def automation_list(p: dict, was_hot: bool):
         return
     if is_hot(subs, last) != was_hot:
         st.rerun()  # switch between fast and slow refresh
-    for s in subs:
+    left, right = st.columns([3, 1.3], vertical_alignment="bottom")
+    left.caption(f"{len(subs)} automation{'s' if len(subs) != 1 else ''}")
+    order = right.selectbox("Sort by", list(SORTS), key="auto_sort")
+    for s in sort_subs(subs, order):
         with st.container(border=True):
             st.markdown(describe_sub(s))
             state = ":green-badge[:material/schedule: Active]" if s.get("active") else ":orange-badge[:material/pause: Paused]"
