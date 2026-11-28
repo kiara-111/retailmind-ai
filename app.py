@@ -884,6 +884,35 @@ def page_check():
     )
 
 
+# ------------------------------------------------------------------ page: workflow
+def page_workflow():
+    from core import workflow
+
+    header("Workflow", "The backend as a flow: every step, the tool behind it and what happened in a real run. "
+           "Click a step for details or replay a run.")
+    names = {k: v["title"] for k, v in workflow.WORKFLOWS.items()}
+    choice = st.segmented_control("Workflow", list(names), format_func=names.get, default="briefing",
+                                  label_visibility="collapsed") or "briefing"
+    st.caption(workflow.WORKFLOWS[choice]["lead"])
+    try:
+        interactions, deliveries, subs = store.list_interactions(300), store.all_deliveries(300), store.all_subscriptions()
+    except Exception:
+        interactions, deliveries, subs = [], [], []
+        st.info("Live numbers are not available right now. The flow is shown with example values.")
+    runs = workflow.runs(choice, interactions, deliveries)
+    if runs:
+        pick = st.selectbox("Run to replay", range(len(runs)), format_func=lambda i: workflow.run_label(runs[i]))
+        run, title = runs[pick], workflow.run_label(runs[pick])
+    else:
+        run, title = workflow.EXAMPLE[choice], "Example run (no real run yet)"
+    dark = (getattr(st.context.theme, "type", None) or "light").lower() == "dark"
+    page = workflow.build_html(choice, workflow.live_stats(interactions, deliveries, subs),
+                               workflow.run_values(choice, run), dark, title)
+    st.iframe(page, height=730)  # all values in the page are escaped in its script
+    st.caption("Grey steps were not used in the selected run. Live labels come from Supabase. "
+               "Zoom with the buttons or Ctrl + scroll, drag the canvas to move it.")
+
+
 # ------------------------------------------------------------------ run
 gate()
 navigation = st.navigation({
@@ -897,6 +926,7 @@ navigation = st.navigation({
         st.Page(page_log, title="Delivery log", icon=":material/inbox:", url_path="delivery-log"),
     ],
     "Team": [
+        st.Page(page_workflow, title="Workflow", icon=":material/account_tree:", url_path="workflow"),
         st.Page(page_analytics, title="Analytics", icon=":material/insights:", url_path="analytics"),
         st.Page(page_check, title="System check", icon=":material/settings:", url_path="system-check"),
     ],

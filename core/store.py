@@ -199,6 +199,13 @@ def list_interactions(limit: int = 1000) -> list:
     return rows[:limit]
 
 
+def all_subscriptions() -> list:
+    """Channel and format of every automation, without personal data (for the workflow view)."""
+    if backend() == "supabase":
+        return _sb("GET", "subscriptions", {"select": "id,channel,format"})
+    return [{"id": s.get("id"), "channel": s.get("channel"), "format": s.get("format")} for s in _read()["subscriptions"]]
+
+
 def all_deliveries(limit: int = 1000) -> list:
     if backend() == "supabase":
         return _sb("GET", "deliveries", {"select": "id,created_at,channel,format,trigger,status", "order": "created_at.desc", "limit": str(limit)})

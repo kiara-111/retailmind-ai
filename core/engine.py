@@ -95,7 +95,8 @@ def run(sub: dict, trigger: str = "schedule") -> dict:
             store.log_interaction({
                 "email": sub["email"], "kind": "delivery", "question": piece["title"], "answer": piece["body"],
                 "cited_ids": ids, "topics": sub.get("topics") or feedback.topics_of(ids), "format": sub["format"],
-                "channel": sub["channel"], "model": llm.model_name(), **feedback.metrics(piece["body"], ids),
+                "channel": sub["channel"], "model": llm.model_name(), "latency_ms": piece["trace"].get("latency_ms"),
+                **feedback.metrics(piece["body"], ids),
             })
         except Exception:
             pass  # analytics must never block a delivery
