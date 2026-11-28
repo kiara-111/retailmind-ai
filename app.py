@@ -42,7 +42,8 @@ st.markdown(
     button[kind="primary"], button[kind="primaryFormSubmit"], button[kind="secondaryFormSubmit"], .stLinkButton a, .stDownloadButton button {{
         font-family: "RM Display", sans-serif; text-transform: uppercase; letter-spacing: .06em;}}
     button[kind="primary"] p, button[kind="primaryFormSubmit"] p, button[kind="secondaryFormSubmit"] p, .stLinkButton a p {{font-weight: 600;}}
-    [data-testid="stSidebar"] strong {{font-family: "RM Display", sans-serif; text-transform: uppercase; letter-spacing: .06em;}}
+    .rm-side {{font: 600 .9rem "RM Display", sans-serif; text-transform: uppercase; letter-spacing: .08em; margin: .2rem 0 .1rem;}}
+    .rm-steps li {{margin-bottom: .55rem;}}
     button[kind="primary"], button[kind="primaryFormSubmit"] {{color: {_ON_ACCENT} !important;
         clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);}}
     button[kind="primary"] p, button[kind="primaryFormSubmit"] p {{color: {_ON_ACCENT} !important;}}
@@ -99,7 +100,7 @@ def profile_sidebar():
     st.logo(f"assets/logo_on_{'dark' if dark else 'light'}.png", size="large", icon_image="assets/icon.png")
     p = st.session_state.setdefault("profile", {"name": "", "email": "", "telegram": ""})
     with st.sidebar:
-        st.markdown("**Profile**")
+        st.markdown('<div class="rm-side">Profile</div>', unsafe_allow_html=True)
         with st.form("profile_form"):
             name = st.text_input("Name", p["name"])
             email = st.text_input("Email", p["email"], help="Your automations are stored under this address.")
@@ -172,41 +173,79 @@ def qr_png(text: str) -> bytes:
     return buf.getvalue()
 
 
+TELEGRAM_STEPS = """**Before you start:** install the **Telegram app** on your phone or computer and log in.
+Telegram in the browser (web.telegram.org) does not pass on the code from the link, so use the app.
+
+1. **Open the bot.** Scan the QR code with your phone camera or click *Open RetailMind in Telegram*.
+   The chat with @{bot} opens in the app.
+2. **Press START** at the bottom of the chat. If you only see a message field, type `/start` and send it.
+3. **Send your personal code** as a normal message in the same chat: copy it from the grey box, paste, send.
+   The bot does not reply yet. That is normal.
+4. **Click Check connection** here. You get a welcome message in Telegram and the sidebar shows *Connected*.
+
+**Not working?** Send the code once more and check again. Do it within 24 hours: Telegram keeps messages
+to the bot for one day only. Each email address has its own code."""
+
+
 def telegram_box(p: dict):
-    st.markdown("**Telegram**")
+    st.markdown('<div class="rm-side">Telegram</div>', unsafe_allow_html=True)
     if p.get("telegram"):
         st.markdown(":green-badge[:material/check: Connected]")
+        if st.session_state.pop("flash_tg", False):
+            st.success("Connected. A welcome message is waiting in Telegram.")
         return
     if not config.has("TELEGRAM_BOT_TOKEN"):
         st.caption("Telegram is not set up yet (see System check).")
         return
+    st.caption("Not connected yet. Takes about 2 minutes, you need the Telegram app.")
+    if st.button("Connect Telegram", icon=":material/send:", width="stretch", type="primary"):
+        telegram_dialog(p)
+
+
+@st.dialog("Connect Telegram", width="large", icon=":material/send:")
+def telegram_dialog(p: dict):
     try:
         link = channels.connect_link(p["email"])
+        bot = channels.bot_username()
     except Exception as exc:
-        st.caption(f"Telegram bot not reachable: {exc}")
+        st.error(f"Telegram bot not reachable: {exc}")
         return
-    st.caption("1. Scan the code with your phone camera (or use the button) and press **Start** in Telegram.  \n"
-               "2. Come back and click **Check connection**.")
-    st.image(qr_png(link), width=170)
-    st.link_button("Open RetailMind in Telegram", link, width="stretch")
-    st.caption(f"No QR scanner? In Telegram open @{channels.bot_username()} and send:")
-    st.code(f"/start {channels.connect_code(p['email'])}", language=None)
-    if st.button("Check connection", width="stretch"):
+    left, right = st.columns([1.35, 1], gap="large")
+    with left:
+        st.markdown(TELEGRAM_STEPS.format(bot=bot))
+    with right:
+        st.image(qr_png(link), width=190, caption="Step 1: scan with your phone camera")
+        st.link_button("Open RetailMind in Telegram", link, width="stretch")
+        st.caption("Step 3: your personal code. Use the copy icon on the right.")
+        st.code(channels.connect_code(p["email"]), language=None)
+        check = st.button("Check connection", width="stretch", type="primary")
+    if not check:
+        return
+    try:
+        chat_id = channels.find_chat_id(p["email"])
+    except Exception as exc:
+        st.error(str(exc))
+        return
+    if not chat_id:
         try:
-            chat_id = channels.find_chat_id(p["email"])
-        except Exception as exc:
-            st.error(str(exc))
-            return
-        if not chat_id:
-            st.warning("No Start message found yet. Open the bot with the button above and press Start.")
-            return
-        p["telegram"] = chat_id
-        try:
-            store.set_telegram_chat_id(p["email"], chat_id)
-            channels.send_telegram(chat_id, f"*RetailMind AI*\nHi {p['name'] or 'there'}, your Telegram is connected. Briefings you set up for Telegram will arrive here.")
+            plain = channels.start_without_code_seen()
         except Exception:
-            pass
-        st.rerun()
+            plain = False
+        if plain:
+            st.warning("The bot received a Start, but not your code yet. Send the code from the grey box "
+                       "as a message in the bot chat (step 3), then check again.")
+        else:
+            st.warning("Nothing from you has reached the bot yet. Open the bot in the Telegram app, press "
+                       "Start and send your code (steps 1 to 3), then check again.")
+        return
+    p["telegram"] = chat_id
+    try:
+        store.set_telegram_chat_id(p["email"], chat_id)
+        channels.send_telegram(chat_id, f"*RetailMind AI*\nHi {p['name'] or 'there'}, your Telegram is connected. Briefings you set up for Telegram will arrive here.")
+    except Exception:
+        pass
+    st.session_state.flash_tg = True
+    st.rerun()
 
 
 def need_profile() -> dict:
@@ -384,7 +423,7 @@ def describe_sub(s: dict) -> str:
 
 def save_sub(p: dict, spec: dict):
     if spec["channel"] == "telegram" and not p.get("telegram"):
-        st.error("Connect Telegram in the sidebar first (under Your profile).")
+        st.error("Connect Telegram first: click **Connect Telegram** in the sidebar and follow the four steps.")
         return
     # the column is still called "whatsapp" in the database; it holds the Telegram chat id
     sub = {"user_name": p["name"], "email": p["email"], "whatsapp": p.get("telegram", ""), **spec}
@@ -981,12 +1020,13 @@ def page_check():
 
     st.divider()
     st.subheader("Connect your Telegram")
-    st.markdown(
-        "1. Save your profile in the sidebar.\n"
-        "2. Click **Open RetailMind in Telegram** there and press **Start** in Telegram.\n"
-        "3. Click **Check connection**. You get a short welcome message in Telegram.\n\n"
-        "Each person connects once. The connection is stored with their automations."
-    )
+    st.markdown("Save your profile in the sidebar first. The QR code, the button and your personal code are "
+                "shown there under **Telegram**. Each person connects once; the connection is stored with their automations.")
+    try:
+        bot = channels.bot_username() if config.has("TELEGRAM_BOT_TOKEN") else "the RetailMind bot"
+    except Exception:
+        bot = "the RetailMind bot"
+    st.markdown(TELEGRAM_STEPS.format(bot=bot))
 
 
 # ------------------------------------------------------------------ page: workflow

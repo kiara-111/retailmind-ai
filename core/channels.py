@@ -147,14 +147,23 @@ def connect_link(email: str) -> str:
 
 
 def find_chat_id(email: str) -> str:
-    """Looks for the /start message this person sent to the bot after clicking their personal link."""
+    """Finds the chat in which this person sent their personal code to the bot.
+    Accepts '/start CODE' (sent by the link), the bare code, or the code inside any other text, in any letter case,
+    because the Start button in Telegram Web and some desktop apps sends only '/start' without the code."""
     code = connect_code(email)
+    pattern = re.compile(rf"(?<![0-9a-f]){code}(?![0-9a-f])", re.I)
     updates = _tg("getUpdates", limit=100, allowed_updates=["message"])
     for update in reversed(updates):
         message = update.get("message") or {}
-        if (message.get("text") or "").strip() == f"/start {code}":
+        if pattern.search(message.get("text") or ""):
             return str(message["chat"]["id"])
     return ""
+
+
+def start_without_code_seen() -> bool:
+    """True if someone pressed Start recently without a code (typical for Telegram Web)."""
+    updates = _tg("getUpdates", limit=100, allowed_updates=["message"])
+    return any((u.get("message") or {}).get("text", "").strip().split("@")[0] == "/start" for u in updates[-20:])
 
 
 def _to_html(text: str) -> str:
