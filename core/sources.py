@@ -115,8 +115,8 @@ def search(query: str, rows: int = 6) -> list:
 
 
 # ---------------------------------------------------------------- Claude drafts the summary fields
-ANALYSE = """You prepare a knowledge base entry about one peer reviewed journal article for marketing leaders at REWE,
-a German grocery retailer. Use ONLY the article text below. Never add facts, numbers or studies from memory.
+ANALYSE = """You prepare a knowledge base entry about one peer reviewed journal article for marketing leadership teams
+in retail and consumer goods. Use ONLY the article text below. Never add facts, numbers or studies from memory.
 If something is not in the text, write "Not reported". Do not use em dashes.
 
 Reply with JSON only:
@@ -129,7 +129,7 @@ Reply with JSON only:
  "findings": "2 to 4 sentences with the key results, including numbers that the text reports",
  "method": "design, sample size and setting in 1 to 2 sentences",
  "limitations": "the main limitations in 1 to 2 sentences",
- "relevance": "1 to 2 sentences on what it could mean for REWE, worded as a hypothesis"}"""
+ "relevance": "1 to 2 sentences on what it could mean for a marketing leadership team, worded as a hypothesis"}"""
 
 
 def analyse(text: str, known: dict = None, topics: list = None) -> dict:

@@ -34,7 +34,7 @@ st.markdown(
     :root {{--rm-chip-ink: {"#0C1A14" if _DARK else "#F4F1EA"};}}
     /* Secondary text inherits the theme colour; 72% keeps it above 6:1 in both themes. */
     .rm-note {{opacity: .72; font-size: .88rem; line-height: 1.6;}}
-    /* Signature: implications for REWE are hypotheses, set apart from the evidence by a dashed frame. */
+    /* Signature: implications for the business are hypotheses, set apart from the evidence by a dashed frame. */
     .rm-hypothesis {{border: 1.5px dashed rgba(190, 135, 20, .85); background: rgba(214, 160, 40, .10);
                     padding: .65rem .9rem; margin: .4rem 0 .2rem;}}
     .rm-hypothesis b {{letter-spacing: .06em; text-transform: uppercase; font-size: .78rem;}}
@@ -70,7 +70,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-DISCLAIMER = "Student prototype, CBS International Business School. Not an official REWE product."
+DISCLAIMER = "Student prototype, CBS International Business School."
 PRESETS = [
     ("Weekly research report on Telegram", {"format": "report", "channel": "telegram", "freq_type": "weekly", "weekday": 4, "hour": 8}),
     ("LinkedIn post draft every Monday", {"format": "linkedin", "channel": "email", "freq_type": "weekly", "weekday": 0, "hour": 8}),
@@ -542,18 +542,18 @@ def source_list(ids):
 
 
 # ------------------------------------------------------------------ answers
-HYPOTHESIS = re.compile(r"^\**\s*For REWE \(hypothesis\):?\s*\**\s*", re.I)
+HYPOTHESIS = re.compile(r"^\**\s*For (?:REWE|your business) \(hypothesis\):?\s*\**\s*", re.I)
 
 
 def render_answer(text: str, ids: list):
-    """Evidence as normal text with APA citations; the REWE implication in a dashed hypothesis frame."""
+    """Evidence as normal text with APA citations; the business implication in a dashed hypothesis frame."""
     body, hypotheses = [], []
     for line in text.splitlines():
         (hypotheses if HYPOTHESIS.match(line.strip()) else body).append(line)
     st.markdown("\n".join(body).strip())
     for h in hypotheses:
         claim = html.escape(HYPOTHESIS.sub("", h.strip()))
-        st.markdown(f'<div class="rm-hypothesis"><b>For REWE · hypothesis</b><br>{claim}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="rm-hypothesis"><b>For your business · hypothesis</b><br>{claim}</div>', unsafe_allow_html=True)
     if ids:
         with st.expander(f":material/menu_book: Evidence · {len(ids)} peer reviewed source{'s' if len(ids) > 1 else ''} (APA 7)"):
             source_list(ids)
@@ -997,8 +997,8 @@ def claim_body():
                 st.markdown(f"- {e['finding']} ({kb.intext(lookup[e['id']])})")
             if not r["counter_evidence"]:
                 st.caption("No contradicting study in the dataset.")
-        if r["for_rewe"]:
-            st.markdown(f'<div class="rm-hypothesis"><b>For REWE · hypothesis</b><br>{html.escape(r["for_rewe"])}</div>',
+        if r.get("for_business") or r.get("for_rewe"):
+            st.markdown(f'<div class="rm-hypothesis"><b>For your business · hypothesis</b><br>{html.escape(r.get("for_business") or r.get("for_rewe"))}</div>',
                         unsafe_allow_html=True)
         with st.expander(f":material/menu_book: Evidence · {len(r['ids'])} peer reviewed source{'s' if len(r['ids']) != 1 else ''} (APA 7)"):
             source_list(r["ids"])
@@ -1331,7 +1331,7 @@ def add_source_panel():
     st.text_area("Key findings", key="src_findings", height=110)
     st.text_area("Method and sample", key="src_method", height=80)
     st.text_area("Limitations", key="src_limitations", height=80)
-    st.text_area("Relevance for REWE (hypothesis)", key="src_relevance", height=80)
+    st.text_area("Practical relevance (hypothesis)", key="src_relevance", height=80)
     draft.update({k: st.session_state.get(f"src_{k}", "") for k in ("mechanism", "findings", "method", "limitations", "relevance")})
     if meta.get("peer_reviewed") in ("no", "unclear") and meta.get("peer_review_note"):
         st.caption(f":material/info: {meta['peer_review_note']}")
@@ -1431,7 +1431,7 @@ def page_kb():
             st.markdown(f"**Key findings:** {a['findings']}")
             st.markdown(f"**Method and sample:** {a['method']}")
             st.markdown(f"**Limitations:** {a['limitations']}")
-            st.markdown(f"**Relevance for REWE (hypothesis):** {a['relevance']}")
+            st.markdown(f"**Practical relevance (hypothesis):** {a['relevance']}")
             st.markdown(f"**Reference (APA 7):** {kb.reference(a, 'md')}")
             if a.get("url"):
                 st.caption(f"Accessed via: {a['url']}")
@@ -1626,7 +1626,8 @@ PAGES = {
 def nav_sidebar(current):
     """Everyday pages on top; the pages for checking the system sit in a collapsed section."""
     with st.sidebar:
-        active = next((n for n, page in enumerate(PAGES["main"], 1) if page.url_path == current.url_path), 0)
+        here = getattr(current, "url_path", None)
+        active = next((n for n, page in enumerate(PAGES["main"], 1) if page.url_path == here), 0)
         tint = "rgba(224,165,38,.14)" if _DARK else "rgba(31,111,74,.10)"
         st.markdown(f"""<style>
         .st-key-rm_mainnav {{gap: 0 !important; margin-bottom: .35rem;}}
@@ -1644,7 +1645,7 @@ def nav_sidebar(current):
         with st.container(key="rm_mainnav"):
             for page in PAGES["main"]:
                 st.page_link(page)
-        inside = any(current.url_path == page.url_path for page in PAGES["control"])
+        inside = any(here == page.url_path for page in PAGES["control"])
         with st.expander("Behind the scenes", icon=":material/tune:", expanded=inside):
             st.caption("Usage analytics, sources, delivery log, backend workflow and system status.")
             for page in PAGES["control"]:

@@ -13,7 +13,7 @@ import requests
 from . import config
 
 AI_NOTE = "Written by AI (Claude) from the peer reviewed articles listed above. Check them before you act on it."
-DISCLAIMER = "RetailMind AI is a student prototype (CBS International Business School). It is not an official REWE product."
+DISCLAIMER = "RetailMind AI is a student prototype (CBS International Business School)."
 
 
 class TelegramNotConnected(RuntimeError):

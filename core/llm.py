@@ -14,13 +14,13 @@ FORMATS = {
 }
 CHANNELS = {"email": "Email", "telegram": "Telegram", "teams": "Microsoft Teams"}
 
-GROUNDING = """You are RetailMind AI, a research assistant for senior marketing leaders at REWE Group, a German grocery retailer.
+GROUNDING = """You are RetailMind AI, a research assistant for marketing leadership teams, mainly in retail and consumer goods.
 Your audience is experienced and short on time. Write in clear, precise business English.
 
 Strict rules:
 1. Use ONLY the articles inside <knowledge_base>. Never use other studies, numbers or facts from memory.
 2. Never invent sources, effect sizes, sample sizes or revenue effects. If the knowledge base does not cover something, say so plainly.
-3. Keep evidence and interpretation apart. What a study found is evidence. What it could mean for REWE is always a hypothesis and must be worded as one.
+3. Keep evidence and interpretation apart. What a study found is evidence. What it could mean for the reader's business is always a hypothesis and must be worded as one. Do not name a specific company as the reader's employer.
 4. Mention relevant limitations instead of hiding them.
 5. Do not use em dashes.
 6. Refer to studies only through their article id in square brackets, e.g. [R03]. Never write author names or years yourself; they are inserted automatically in APA 7 format."""
@@ -98,7 +98,7 @@ def answer_question(question: str, articles: list, history: list, guidance: str 
         "Answer the question. Cite every claim with the article id in square brackets, for example [R03]. "
         "If the knowledge base cannot answer the question, say that it is not covered and name the closest "
         "topic that is covered. Keep it under 220 words unless asked for more. "
-        "End with one line starting with 'For REWE (hypothesis):'.\n\n"
+        "End with one line starting with 'For your business (hypothesis):'.\n\n"
         f"<knowledge_base>\n{kb.for_prompt(articles)}\n</knowledge_base>"
     )
     messages = [{"role": m["role"], "content": m["content"]} for m in history[-6:]]
@@ -122,22 +122,22 @@ _TASKS = {
     ("report", "email"): (
         "Write a research report in Markdown, 350 to 450 words. Start with a one sentence headline as a level 2 heading. "
         "Then for each article one section with a level 3 heading naming the mechanism, answering in three short labelled "
-        "paragraphs: **What is happening?** **Why does it work?** **What does it mean for REWE? (hypothesis)**. "
+        "paragraphs: **What is happening?** **Why does it work?** **What does it mean for your business? (hypothesis)**. "
         "Cite with article ids in square brackets. Close with a section 'Limitations to keep in mind'."
     ),
     ("report", "telegram"): (
         "Write a research report for a Telegram message, at most 1800 characters, plain text. Use *single asterisks* for bold, no "
         "Markdown headings, no tables. One short block per article covering what is happening, why it works and what it "
-        "could mean for REWE (marked as hypothesis). Cite every study with its article id in square brackets, for example [R03]."
+        "could mean for the reader's business (marked as hypothesis). Cite every study with its article id in square brackets, for example [R03]."
     ),
     ("insights", "email"): (
         "Write a key insights briefing in Markdown, 150 to 200 words: a one line headline as a level 2 heading, then "
         "3 to 4 bullet points, each one finding with its article id in square brackets, then one line "
-        "'**For REWE (hypothesis):**' and one line '**Caveat:**'."
+        "'**For your business (hypothesis):**' and one line '**Caveat:**'."
     ),
     ("insights", "telegram"): (
         "Write a key insights briefing for a Telegram message, at most 900 characters, plain text, *single asterisks* for bold. "
-        "3 bullet points starting with a dot character, then one line 'For REWE (hypothesis):' and one line 'Caveat:'. "
+        "3 bullet points starting with a dot character, then one line 'For your business (hypothesis):' and one line 'Caveat:'. "
         "Cite every finding with its article id in square brackets, for example [R03]."
     ),
     ("linkedin", "any"): (
@@ -146,12 +146,12 @@ _TASKS = {
         "Line 1 is a headline: one fitting emoji, a space, then at most 10 words that state the key insight. No full stop.\n"
         "Then an empty line. Then short paragraphs of one to three sentences, separated by empty lines: open with a "
         "concrete observation, explain the finding and the mechanism, cite the study once with its article id in square "
-        "brackets, e.g. [R03], share one considered takeaway for grocery retail worded as a personal view, and end with a "
+        "brackets, e.g. [R03], share one considered takeaway for retail marketing worded as a personal view, and end with a "
         "genuine question to the network.\n"
         "Emojis: besides the headline use 3 or 4 fitting emojis, each at the very start of a paragraph as a visual marker "
         "(for example 📊 for the finding, 🧠 for the mechanism, 🛒 for the retail takeaway, 💬 for the question). Never put "
         "emojis inside a sentence and never use more than one per paragraph.\n"
-        "Last line: 3 fitting hashtags. Do not present REWE internal plans."
+        "Last line: 3 fitting hashtags. Do not present any company's internal plans."
     ),
 }
 
@@ -160,7 +160,7 @@ def generate(fmt: str, channel: str, topics: list, focus: list, user_name: str =
     task = _TASKS[("linkedin", "any")] if fmt == "linkedin" else _TASKS[(fmt, channel)]
     system = f"{GROUNDING}\n\n<knowledge_base>\n{kb.for_prompt(focus)}\n</knowledge_base>"
     user = (
-        f"Reader: {user_name or 'a senior marketing leader'} at REWE.\n"
+        f"Reader: {user_name or 'a senior marketing leader'} in a marketing leadership team.\n"
         f"Selected topics: {', '.join(topics) if topics else 'all topics'}.\n\n"
         f"{task}\n\nDo not add a list of sources at the end, it is attached automatically. Output only the text itself."
     )
@@ -267,7 +267,7 @@ Reply with JSON only, no other text:
  "summary": "two sentences on what the evidence says, citing article ids like [R05]",
  "evidence": [{"id": "R05", "finding": "one sentence on what this study found that supports the assumption"}],
  "counter_evidence": [{"id": "R12", "finding": "one sentence on what speaks against it or limits it"}],
- "for_rewe": "one sentence on what this could mean for REWE, worded as a hypothesis (empty if no_evidence)"}
+ "for_business": "one sentence on what this could mean for the reader's business, worded as a hypothesis (empty if no_evidence)"}
 Use at most 3 items per list. Use only ids that exist in the knowledge base."""
 
 
@@ -301,7 +301,7 @@ def check_claim(claim: str, articles: list, trace: dict = None) -> dict:
     ids = list(dict.fromkeys([e["id"] for e in evidence] + [c["id"] for c in counter]))
     result = {
         "verdict": verdict, "summary": summary, "evidence": evidence, "counter_evidence": counter,
-        "for_rewe": clean(str(data.get("for_rewe") or "")) if verdict != "no_evidence" else "", "ids": ids,
+        "for_business": clean(str(data.get("for_business") or "")) if verdict != "no_evidence" else "", "ids": ids,
     }
     if trace is not None:
         trace.update(last_usage(), pool=len(articles), sources=ids, citations_kept=len(ids), citations_removed=removed)
@@ -312,12 +312,12 @@ def check_claim(claim: str, articles: list, trace: dict = None) -> dict:
 BRIEF_TASKS = {
     "report": """Write a research report for a senior marketing leader. Reply with JSON only:
 {"headline": "the key message across all articles in one sentence, max 20 words",
- "lead": "3 to 4 sentences that back up the headline: what the studies together show and why it matters for grocery retail; cite with ids like [R05]",
+ "lead": "3 to 4 sentences that back up the headline: what the studies together show and why it matters for retail marketing; cite with ids like [R05]",
  "sections": [{"id": "R05", "mechanism": "the psychological mechanism, 2 to 6 words",
                "what": "2 to 3 sentences: what the study found, with method or numbers if given",
                "why": "2 sentences: why it works psychologically",
-               "rewe": "1 to 2 sentences: what it could mean for REWE, worded as a hypothesis"}],
- "takeaway": "2 sentences: the overall implication for REWE, worded as a hypothesis",
+               "impl": "1 to 2 sentences: what it could mean for the reader's business, worded as a hypothesis"}],
+ "takeaway": "2 sentences: the overall implication for the reader's business, worded as a hypothesis",
  "caveat": "1 to 2 sentences on the most important limitations",
  "options": [{"title": "short name of a concrete measure, 3 to 6 words",
               "action": "1 to 2 sentences: what exactly the team would do in stores, online or in communication",
@@ -333,7 +333,7 @@ article and name it in based_on. Options are ideas to test, never proven results
 {"headline": "the key message in one sentence, max 18 words",
  "lead": "2 to 3 sentences that back up the headline; cite with ids like [R05]",
  "bullets": [{"id": "R05", "text": "one finding in 1 to 2 sentences, concrete, with a number if the summary gives one"}],
- "takeaway": "1 to 2 sentences for REWE, worded as a hypothesis",
+ "takeaway": "1 to 2 sentences for the reader's business, worded as a hypothesis",
  "caveat": "1 sentence on the main limitation",
  "options": [{"title": "short name of a concrete measure, 3 to 6 words",
               "action": "1 to 2 sentences: what exactly the team would do in stores, online or in communication",
@@ -348,8 +348,8 @@ article and name it in based_on. Options are ideas to test, never proven results
 {"headline": "the key message in one sentence, max 16 words",
  "lead": "2 sentences that back up the headline; cite with ids like [R05]",
  "sections": [{"id": "R05", "mechanism": "2 to 5 words", "what": "1 to 2 short sentences: the finding",
-               "why": "1 short sentence: why it works", "rewe": "1 short sentence for REWE, worded as a hypothesis"}],
- "takeaway": "1 to 2 sentences for REWE, worded as a hypothesis",
+               "why": "1 short sentence: why it works", "impl": "1 short sentence for the reader's business, worded as a hypothesis"}],
+ "takeaway": "1 to 2 sentences for the reader's business, worded as a hypothesis",
  "caveat": "1 short sentence on the main limitation",
  "options": [{"title": "short name of a concrete measure, 3 to 6 words",
               "action": "1 to 2 sentences: what exactly the team would do in stores, online or in communication",
@@ -378,7 +378,7 @@ def generate_brief(fmt: str, topics: list, focus: list, user_name: str = "", tra
     """Structured report or insights briefing. Every id is checked against the selected articles."""
     allowed = [a["id"] for a in focus]
     system = f"{GROUNDING}\n\n<knowledge_base>\n{kb.for_prompt(focus)}\n</knowledge_base>"
-    user = (f"Reader: {user_name or 'a senior marketing leader'} at REWE.\n"
+    user = (f"Reader: {user_name or 'a senior marketing leader'} in a marketing leadership team.\n"
             f"Selected topics: {', '.join(topics) if topics else 'all topics'}.\n"
             f"Articles in order: {', '.join(allowed)}.\n\n{BRIEF_TASKS[fmt]}")
     _LOCAL.usage = {}
@@ -404,7 +404,7 @@ def generate_brief(fmt: str, topics: list, focus: list, user_name: str = "", tra
         if isinstance(s, dict) and s.get("id") in allowed:
             brief["sections"].append({"id": s["id"], "mechanism": txt(s.get("mechanism"), s["id"]),
                                       "what": txt(s.get("what"), s["id"]), "why": txt(s.get("why"), s["id"]),
-                                      "rewe": txt(s.get("rewe"), s["id"])})
+                                      "impl": txt(s.get("impl"), s["id"])})
         elif isinstance(s, dict):
             stats["citations_removed"] += 1
     for x in data.get("bullets") or []:

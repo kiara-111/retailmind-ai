@@ -180,7 +180,7 @@ Every claim names its study in APA 7 with DOI, and the code removes any source t
 <div class="rm-call"><h4>Arrives on its own</h4><p>Choose topics, format, timing and channel once. Briefings reach your inbox
 or Telegram while you work on other things.</p></div>
 <div class="rm-call"><h4>From finding to decision</h4><p>Each briefing ends with options to test, the KPI to watch and a simple
-pilot rule. Ideas for REWE are marked as hypotheses.</p></div></div></section>
+pilot rule. Implications for your business are marked as hypotheses.</p></div></div></section>
 
 <section class="rm-sec" id="how"><div class="rm-chip"><span>Process</span><i></i></div>
 <h2 class="rm-h2">How it<span class="l2">works</span></h2>
@@ -205,7 +205,7 @@ translated into tests.</p></div>
 flow works for any firm that must stay current with research.</p></div></div></section>
 
 <footer class="rm-foot"><div>{brand()}<div style="margin-top:.6rem">Sign in at the top right with your name and email to start.</div></div>
-<div style="max-width:34rem">Student prototype, CBS International Business School. Not an official REWE product.
+<div style="max-width:34rem">Student prototype, CBS International Business School.
 Briefings are written by AI (Claude) from the listed studies; check them before you act on them.</div></footer></div>"""
 
 
@@ -234,7 +234,7 @@ def briefing_page(d: dict, body_html: str, title: str, when: str, links: dict) -
 <div class="rm-brief">{body_html}</div>
 <div class="rm-actions">{acts}</div>
 <div class="rm-brief-foot">Written by AI (Claude) from peer reviewed studies, see references. Check before you act on it.
-Student prototype, CBS International Business School. Not an official REWE product.</div></div>"""
+Student prototype, CBS International Business School.</div></div>"""
 
 
 def escape_attr(text: str) -> str:

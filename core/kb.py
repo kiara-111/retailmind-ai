@@ -24,7 +24,7 @@ COLUMNS = {
     "findings": "Key findings",
     "method": "Method and sample",
     "limitations": "Limitations",
-    "relevance": "Relevance for REWE (hypothesis)",
+    "relevance": "Practical relevance (hypothesis)",
     "checked_by": "Checked by",
 }
 OPTIONAL = {"volume": "Volume", "issue": "Issue", "pages": "Pages", "url": "Source link"}
@@ -62,10 +62,24 @@ _EXTRA = {"at": 0.0, "rows": []}
 EXTRA_TTL = 60  # seconds; sources added in the app are re-read at most once a minute
 
 
+_COMPANY = [(r"\b(?:a |the )?REWE Bonus\b", "a loyalty programme"), (r"\b(?:the )?REWE app\b", "a retailer app"),
+            (r"\bREWE's\b", "a retailer's"), (r"\b(?:for|at) REWE\b", "for retailers"), (r"\bREWE\b", "the retailer")]
+
+
+def _generic(text: str) -> str:
+    """Older sources added in the app were written for REWE; the target group is now marketing leadership teams."""
+    for pattern, repl in _COMPANY:
+        text = re.sub(pattern, repl, text)
+    return re.sub(r"(^|[.!?]\s+)(the retailer|a retailer|a loyalty|for retailers)",
+                  lambda m: m.group(1) + m.group(2)[0].upper() + m.group(2)[1:], text)
+
+
 def _clean_added(a: dict) -> dict:
     out = {k: str(a.get(k) or "").strip() for k in list(COLUMNS) + list(OPTIONAL)}
     out["id"] = a["id"]
     out["doi"] = re.sub(r"^https?://(dx\.)?doi\.org/", "", out["doi"])
+    for key in ("relevance", "findings", "mechanism", "limitations", "method"):
+        out[key] = _generic(out[key])
     out["checked_by"] = out["checked_by"] or f"Added in the app by {a.get('added_by') or 'the team'}"
     out["checked"] = str(a.get("verified")).lower() == "true"
     out["source"] = "app"
@@ -263,7 +277,7 @@ def for_prompt(items) -> str:
             f"Key findings: {a['findings']}\n"
             f"Method and sample: {a['method']}\n"
             f"Limitations: {a['limitations']}\n"
-            f"Relevance for REWE (team hypothesis, not a study result): {a['relevance']}\n"
+            f"Practical relevance (team hypothesis, not a study result): {a['relevance']}\n"
             f"</article>"
         )
     return "\n\n".join(blocks)

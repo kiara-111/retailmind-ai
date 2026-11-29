@@ -10,6 +10,11 @@ INK, MUTED, ACCENT = "#1B1F1C", "#5F6368", "#1F6F4A"
 FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 
 
+def impl(s: dict) -> str:
+    """Implication for the reader's business (older briefings stored it as "rewe")."""
+    return s.get("impl") or s.get("rewe") or ""
+
+
 def _cite(a_id: str) -> str:
     a = kb.by_id().get(a_id)
     return kb.intext(a) if a else ""
@@ -22,7 +27,7 @@ def _source_line(a_id: str) -> str:
 
 def words(b: dict) -> int:
     parts = [b.get("headline", ""), b.get("lead", ""), b.get("takeaway", ""), b.get("caveat", "")]
-    parts += [s.get(k, "") for s in b.get("sections", []) for k in ("what", "why", "rewe")]
+    parts += [s.get(k, "") for s in b.get("sections", []) for k in ("what", "why", "impl", "rewe")]
     parts += [x.get("text", "") for x in b.get("bullets", [])]
     parts += [o.get(k, "") for o in b.get("options", []) for k in ("title", "action", "measure")]
     parts += [b.get("start_with", ""), b.get("decide_by", "")]
@@ -59,7 +64,7 @@ def to_markdown(b: dict) -> str:
     out = [f"## {b['headline']}", "", b["lead"], ""]
     for s in b.get("sections", []):
         out += [f"### {s['mechanism']}", "", f"**What is happening?** {s['what']}", "",
-                f"**Why does it work?** {s['why']}", "", f"**For REWE (hypothesis):** {s['rewe']}", "",
+                f"**Why does it work?** {s['why']}", "", f"**For your business (hypothesis):** {impl(s)}", "",
                 f"*Source: {_source_line(s['id'])}*", ""]
     for x in b.get("bullets", []):
         out.append(f"- {x['text']} ({_cite(x['id'])})")
@@ -80,7 +85,7 @@ def to_plain(b: dict) -> str:
     out = [b["headline"].upper(), "", b["lead"], ""]
     for s in b.get("sections", []):
         out += [s["mechanism"].upper(), f"What is happening? {s['what']}", f"Why does it work? {s['why']}",
-                f"For REWE (hypothesis): {s['rewe']}", f"Source: {_source_line(s['id'])}", ""]
+                f"For your business (hypothesis): {impl(s)}", f"Source: {_source_line(s['id'])}", ""]
     for x in b.get("bullets", []):
         out.append(f"- {x['text']} ({_cite(x['id'])})")
     if b.get("takeaway"):
@@ -95,7 +100,7 @@ def to_plain(b: dict) -> str:
 def to_telegram(b: dict) -> str:
     out = [f"*{b['headline']}*", "", b["lead"], ""]
     for s in b.get("sections", []):
-        out += [f"*{s['mechanism']}*", f"{s['what']} {s['why']}", f"For REWE (hypothesis): {s['rewe']}",
+        out += [f"*{s['mechanism']}*", f"{s['what']} {s['why']}", f"For your business (hypothesis): {impl(s)}",
                 f"Source: {_cite(s['id'])}", ""]
     for x in b.get("bullets", []):
         out.append(f"• {x['text']} ({_cite(x['id'])})")
@@ -139,7 +144,7 @@ def to_email_html(b: dict, topics: list, sources: list) -> str:
             f'{_label("What is happening")}{_p(s["what"], 15)}'
             f'{_label("Why it works")}{_p(s["why"], 15)}'
             f'<div style="margin:6px 0 10px;padding:10px 14px;border:1.5px dashed #C08A14;border-radius:8px;'
-            f'background:#FFF8E8">{_label("For REWE · hypothesis")}{_p(s["rewe"], 15, INK, "margin:0")}</div>'
+            f'background:#FFF8E8">{_label("For your business · hypothesis")}{_p(impl(s), 15, INK, "margin:0")}</div>'
             f'<div style="font-size:12px;color:{MUTED}">Source: {html.escape(_source_line(s["id"]))}</div>'
             f"</div>"
         )
@@ -230,7 +235,7 @@ def to_adaptive_card(b: dict, title: str, topics: list, sources: list, link: str
         body.append({"type": "Container", "separator": True, "spacing": "Medium", "items": [
             _tb(f"FINDING {i} · {s['mechanism'].upper()}", weight="Bolder", size="Small", color="Accent"),
             _tb(s["what"], spacing="Small"),
-            _tb(f"For REWE (hypothesis): {s['rewe']}", spacing="Small", color="Warning"),
+            _tb(f"For your business (hypothesis): {impl(s)}", spacing="Small", color="Warning"),
             _tb(f"Source: {_source_line(s['id'])}", size="Small", isSubtle=True, spacing="Small"),
         ]})
     for x in b.get("bullets", []):
@@ -252,7 +257,7 @@ def to_adaptive_card(b: dict, title: str, topics: list, sources: list, link: str
     refs = "  \n".join(s["apa"] for s in sources)
     body += [_tb("References (APA 7)", size="Small", weight="Bolder", isSubtle=True, spacing="Medium", separator=True),
              _tb(refs, size="Small", isSubtle=True, spacing="None"),
-             _tb("Written by AI (Claude) from the listed peer reviewed studies. Student prototype, not an official REWE product.",
+             _tb("Written by AI (Claude) from the listed peer reviewed studies. Student prototype, CBS International Business School.",
                  size="Small", isSubtle=True)]
     return {"type": "AdaptiveCard", "$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "version": "1.4",
             "msteams": {"width": "Full"}, "body": body,

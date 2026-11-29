@@ -93,13 +93,13 @@ def build_pdf(b: dict, title: str, topics: list, sources: list) -> bytes:
         Spacer(1, 3), Paragraph(_t(b["headline"]), st["h1"]), Paragraph(_t(b["lead"]), st["lead"]),
     ]
     if b.get("sections"):
-        rows = [[Paragraph("MECHANISM", head), Paragraph("WHAT THE STUDY FOUND", head), Paragraph("FOR REWE (HYPOTHESIS)", head)]]
+        rows = [[Paragraph("MECHANISM", head), Paragraph("WHAT THE STUDY FOUND", head), Paragraph("FOR YOUR BUSINESS (HYPOTHESIS)", head)]]
         for s in b["sections"]:
             a = kb.by_id().get(s["id"])
             src = f"<br/><font name='RM-Mono' size='6.2' color='#55605A'>{_t(kb.intext(a)) if a else ''}</font>"
             rows.append([Paragraph(_t(s["mechanism"]).upper() + src, st["cellb"]),
                          Paragraph(_t(f"{s['what']} {s.get('why', '')}"), st["cell"]),
-                         Paragraph(_t(s["rewe"]), st["cell"])])
+                         Paragraph(_t(s.get("impl") or s.get("rewe") or ""), st["cell"])])
         story += [Paragraph("FINDINGS", st["h2"]), _table(rows, [0.2 * width, 0.48 * width, 0.32 * width])]
     if b.get("bullets"):
         rows = [[Paragraph(_t(f"{x['text']} ({kb.intext(kb.by_id()[x['id']])})"), st["cell"])] for x in b["bullets"]]
@@ -158,7 +158,7 @@ def build_pdf(b: dict, title: str, topics: list, sources: list) -> bytes:
     c.setFillColor(MUTED)
     c.setFont("RM-Mono", 6)
     c.drawString(margin, 8 * mm, "Written by AI (Claude) from the listed peer reviewed studies. Check before you act on it. "
-                                 "Student prototype (CBS), not an official REWE product.")
+                                 "Student prototype, CBS International Business School.")
     frame = Frame(margin, 13 * mm, width, H - 22 * mm - 19 * mm, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     frame.addFromList([KeepInFrame(width, H - 41 * mm, story, mode="shrink")], c)
     c.showPage()
