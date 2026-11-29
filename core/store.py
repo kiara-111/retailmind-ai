@@ -278,6 +278,13 @@ def all_subscriptions() -> list:
     return [{"id": s.get("id"), "channel": s.get("channel"), "format": s.get("format")} for s in _read()["subscriptions"]]
 
 
+def topics_all() -> list:
+    """Id and topics of every automation (for renaming topics)."""
+    if backend() == "supabase":
+        return _sb("GET", "subscriptions", {"select": "id,topics"})
+    return [{"id": s.get("id"), "topics": s.get("topics") or []} for s in _read()["subscriptions"]]
+
+
 def covered_ids_all() -> list:
     """Id and covered study ids of every automation (for renumbering sources)."""
     if backend() == "supabase":

@@ -286,7 +286,7 @@ def run_values(workflow: str, r: dict) -> dict:
 
 
 EXAMPLE = {"briefing": {"created_at": None, "trigger": "schedule", "channel": "email", "format": "report",
-                        "topics": ["Pricing & Promotions"], "cited_ids": [], "question": "Research report: Pricing & Promotions"},
+                        "topics": ["Price Perception & Promotions"], "cited_ids": [], "question": "Research report: Price Perception & Promotions"},
            "ask": {"question": "Do loyalty points change how often people shop?", "topics": []},
            "claim": {"question": "Shoppers notice when pack sizes shrink."}}
 

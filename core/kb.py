@@ -80,6 +80,7 @@ def _clean_added(a: dict) -> dict:
     out["doi"] = re.sub(r"^https?://(dx\.)?doi\.org/", "", out["doi"])
     for key in ("relevance", "findings", "mechanism", "limitations", "method"):
         out[key] = _generic(out[key])
+    out["topic"] = topic_name(out["topic"])
     out["checked_by"] = out["checked_by"] or f"Added in the app by {a.get('added_by') or 'the team'}"
     out["checked"] = str(a.get("verified")).lower() == "true"
     out["source"] = "app"
@@ -170,6 +171,68 @@ def numbers() -> dict:
     return {a["id"]: n for n, a in enumerate(ordered(), 1)}
 
 
+# Topics are named "psychological mechanism & retail field". Old names still work (automations, saved sources).
+TOPIC_RENAMES = {
+    "Nudging & Healthy Choices": "Choice Architecture & Healthy Choices",
+    "Pricing & Promotions": "Price Perception & Promotions",
+    "Assortment & Choice": "Choice Overload & Assortment",
+    "Private Labels": "Brand Trust & Private Labels",
+    "Sustainability & Green Consumption": "Green Attitudes & Sustainable Choices",
+    "Digital & Online Shopping": "Online Shopping Behaviour",
+    "Social Media & Influencers": "Social Influence & Influencers",
+    "Loyalty & Rewards": "Reward Motivation & Loyalty",
+}
+
+
+def topic_name(name: str) -> str:
+    return TOPIC_RENAMES.get(name, name)
+
+
+def migrate_topics() -> int:
+    """Gives automations and sources added in the app the current topic names. Returns the number of rows changed."""
+    from . import store
+
+    changed = 0
+    for sub in store.topics_all():
+        old = sub.get("topics") or []
+        new = list(dict.fromkeys(topic_name(t) for t in old))
+        if new != old:
+            store.update_subscription(sub["id"], {"topics": new})
+            changed += 1
+    for r in store.list_articles():
+        if r.get("topic") in TOPIC_RENAMES:
+            data = {k: v for k, v in r.items() if k not in ("id", "added_by", "added_at", "source")}
+            data["topic"] = topic_name(r["topic"])
+            store.update_article(r["id"], data)
+            changed += 1
+    if changed:
+        refresh()
+    return changed
+
+
+def rename_topic(old: str, new: str) -> int:
+    """Renames a topic that only exists in sources added in the app, including automations that use it."""
+    from . import store
+
+    changed = 0
+    for r in store.list_articles():
+        if r.get("topic") == old:
+            data = {k: v for k, v in r.items() if k not in ("id", "added_by", "added_at", "source")}
+            data["topic"] = new
+            store.update_article(r["id"], data)
+            changed += 1
+    for sub in store.topics_all():
+        if old in (sub.get("topics") or []):
+            store.update_subscription(sub["id"], {"topics": list(dict.fromkeys(new if t == old else t for t in sub["topics"]))})
+    refresh()
+    return changed
+
+
+def fixed_topics() -> set:
+    """Topics from the curated Excel file (renamed in the file, not in the app)."""
+    return {a["topic"] for a in articles() if a.get("source") != "app"}
+
+
 def topics() -> list:
     seen = []
     for a in articles():
@@ -181,7 +244,8 @@ def topics() -> list:
 def by_topics(selected) -> list:
     if not selected:
         return articles()
-    return [a for a in articles() if a["topic"] in selected]
+    wanted = {topic_name(t) for t in selected}
+    return [a for a in articles() if a["topic"] in wanted]
 
 
 # ---------------------------------------------------------------- APA 7

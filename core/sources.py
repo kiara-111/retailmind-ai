@@ -124,7 +124,7 @@ Reply with JSON only:
  "year": "", "journal": "", "volume": "", "issue": "", "pages": "e.g. 12–34 or Article 1234",
  "doi": "only if printed in the text",
  "peer_reviewed": "yes, no or unclear", "peer_review_note": "one short sentence why",
- "topic": "pick the best fitting topic from this list or, only if none fits, a new short topic: TOPICS",
+ "topic": "pick the best fitting topic from this list or, only if none fits, a new topic named after the psychological mechanism and the retail field (e.g. Scarcity Effects & Promotions): TOPICS",
  "mechanism": "the psychological mechanism in one sentence",
  "findings": "2 to 4 sentences with the key results, including numbers that the text reports",
  "method": "design, sample size and setting in 1 to 2 sentences",

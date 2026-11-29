@@ -697,7 +697,7 @@ def chat_body():
 
 # ------------------------------------------------------------------ page: automations
 def describe_sub(s: dict) -> str:
-    topics = ", ".join(s.get("topics") or []) or "All topics"
+    topics = ", ".join(kb.topic_name(t) for t in (s.get("topics") or [])) or "All topics"
     return f"**{llm.FORMATS[s['format']]}** via **{llm.CHANNELS.get(engine.effective_channel(s), s['channel'])}**  ·  {schedule.describe(s)}  ·  {topics}"
 
 
@@ -828,7 +828,17 @@ def automation_list(p: dict, was_hot: bool):
                         show_piece(s, result["piece"])
 
 
+def migrate_topics_once():
+    if not st.session_state.get("topics_migrated"):
+        st.session_state.topics_migrated = True
+        try:
+            kb.migrate_topics()
+        except Exception:
+            pass
+
+
 def page_automations():
+    migrate_topics_once()
     p = need_profile()
     header("Automations", "Choose what you want to receive, where and how often. Times are Central European Time.")
     if "flash" in st.session_state:
@@ -1325,7 +1335,8 @@ def add_source_panel():
                 unsafe_allow_html=True)
     c1, c2 = st.columns(2)
     pick = c1.selectbox("Topic", kb.topics() + [NEW_TOPIC], key="src_topic_pick")
-    new_topic = c2.text_input("New topic name", key="src_topic_new", disabled=pick != NEW_TOPIC)
+    new_topic = c2.text_input("New topic name", key="src_topic_new", disabled=pick != NEW_TOPIC,
+                              placeholder="Mechanism & retail field, e.g. Scarcity Effects & Promotions")
     draft["topic"] = new_topic.strip() if pick == NEW_TOPIC else pick
     st.text_input("Mechanism", key="src_mechanism")
     st.text_area("Key findings", key="src_findings", height=110)
@@ -1410,6 +1421,7 @@ def verify_open_sources():
 
 def page_kb():
     header("Knowledge base", "The fixed foundation of every answer and every delivery: peer reviewed journal articles only.")
+    migrate_topics_once()
     verify_open_sources()
     items = kb.articles()
     c1, c2, c3 = st.columns(3)
@@ -1427,6 +1439,20 @@ def page_kb():
             st.caption("Fix the details (remove the source and add it again with the correct DOI) or remove it.")
     if "src_saved" in st.session_state:
         st.success(st.session_state.pop("src_saved"))
+    own = [t for t in kb.topics() if t not in kb.fixed_topics()]
+    if own:
+        with st.popover("Rename a topic", icon=":material/edit:"):
+            st.caption("For topics created in the app. Name them after the psychological mechanism and the retail field, "
+                       "e.g. *Price Perception & Promotions* or *Social Influence & Influencers*.")
+            old = st.selectbox("Topic", own, key="topic_old")
+            new = st.text_input("New name", key="topic_new")
+            if st.button("Rename", type="primary", disabled=not new.strip()):
+                if new.strip() in kb.topics():
+                    st.error("A topic with this name already exists.")
+                else:
+                    n = kb.rename_topic(old, new.strip())
+                    st.session_state.src_saved = f"Renamed “{old}” to “{new.strip()}” ({n} source{'s' if n != 1 else ''}); automations follow."
+                    st.rerun()
     if st.toggle(":material/library_add: Add a source", key="src_open"):
         with st.container(border=True):
             add_source_panel()
