@@ -267,6 +267,10 @@ def gate():
     from core import landing
 
     st.markdown(landing.CSS, unsafe_allow_html=True)
+    # After signing out the browser keeps the (now empty) sidebar panel open; the landing page has none.
+    st.markdown("<style>[data-testid='stSidebar'], [data-testid='stSidebarCollapsedControl'], "
+                "[data-testid='stExpandSidebarButton'], [data-testid='stSidebarCollapseButton'] {display: none !important;}</style>",
+                unsafe_allow_html=True)
     with st.container(key="rm_top"):
         c1, c2, c3 = st.columns([2.2, 3.6, 1.4], vertical_alignment="center")
         c1.markdown(landing.brand(), unsafe_allow_html=True)
