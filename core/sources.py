@@ -115,8 +115,7 @@ def search(query: str, rows: int = 6) -> list:
 
 
 # ---------------------------------------------------------------- Claude drafts the summary fields
-ANALYSE = """You prepare a knowledge base entry about one peer reviewed journal article for marketing leadership teams
-in retail and consumer goods. Use ONLY the article text below. Never add facts, numbers or studies from memory.
+ANALYSE = """You prepare a knowledge base entry about one peer reviewed journal article for marketing leadership teams. Use ONLY the article text below. Never add facts, numbers or studies from memory.
 If something is not in the text, write "Not reported". Do not use em dashes.
 
 Reply with JSON only:
@@ -124,7 +123,7 @@ Reply with JSON only:
  "year": "", "journal": "", "volume": "", "issue": "", "pages": "e.g. 12–34 or Article 1234",
  "doi": "only if printed in the text",
  "peer_reviewed": "yes, no or unclear", "peer_review_note": "one short sentence why",
- "topic": "pick the best fitting topic from this list or, only if none fits, a new topic named after the psychological mechanism and the retail field (e.g. Scarcity Effects & Promotions): TOPICS",
+ "topic": "pick the best fitting topic from this list or, only if none fits, a new topic named after the psychological mechanism and the marketing field (e.g. Scarcity Effects & Promotions): TOPICS",
  "mechanism": "the psychological mechanism in one sentence",
  "findings": "2 to 4 sentences with the key results, including numbers that the text reports",
  "method": "design, sample size and setting in 1 to 2 sentences",
@@ -221,3 +220,23 @@ def verify(draft: dict) -> dict:
         pass
     checked = "DOI, title, first author, year and article type match Crossref"
     return {"ok": not out, "problems": out, "checked": checked, "crossref": ref}
+
+
+SCOPE = """You check whether a journal article belongs in a knowledge base of consumer psychology research for
+marketing leadership teams. It belongs if it is empirical research or a research review about how consumers think,
+feel, decide or behave (for example perception, attitudes, motivation, social influence, choice, trust, habits) and
+it is relevant to marketing, retail, brands, pricing, products, communication or shopping.
+It does NOT belong if it is about another field (e.g. microbiology, chemistry, pharmacy, geodesy, education research
+without a consumer link) or if it has no research content (publisher's note, erratum, correction, editorial, call for papers).
+Reply with JSON only: {"in_scope": true or false, "reason": "one short sentence"}"""
+
+
+def scope_check(item: dict) -> dict:
+    """Asks Claude whether a source is consumer psychology research relevant to marketing."""
+    facts = {k: str(item.get(k) or "")[:600] for k in ("title", "journal", "year", "topic", "mechanism", "findings")}
+    raw = llm.ask(SCOPE, [{"role": "user", "content": json.dumps(facts, ensure_ascii=False)}], max_tokens=200)
+    match = re.search(r"\{.*\}", raw, re.S)
+    if not match:
+        raise RuntimeError("The topic check gave no clear answer.")
+    data = json.loads(match.group(0))
+    return {"in_scope": bool(data.get("in_scope")), "reason": llm.clean(str(data.get("reason") or ""))}

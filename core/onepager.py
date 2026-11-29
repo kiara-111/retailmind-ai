@@ -93,7 +93,7 @@ def build_pdf(b: dict, title: str, topics: list, sources: list) -> bytes:
         Spacer(1, 3), Paragraph(_t(b["headline"]), st["h1"]), Paragraph(_t(b["lead"]), st["lead"]),
     ]
     if b.get("sections"):
-        rows = [[Paragraph("MECHANISM", head), Paragraph("WHAT THE STUDY FOUND", head), Paragraph("FOR YOUR BUSINESS (HYPOTHESIS)", head)]]
+        rows = [[Paragraph("MECHANISM", head), Paragraph("WHAT THE STUDY FOUND", head), Paragraph("FOR MARKETING PRACTICE (HYPOTHESIS)", head)]]
         for s in b["sections"]:
             a = kb.by_id().get(s["id"])
             src = f"<br/><font name='RM-Mono' size='6.2' color='#55605A'>{_t(kb.intext(a)) if a else ''}</font>"

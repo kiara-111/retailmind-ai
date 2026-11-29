@@ -34,7 +34,7 @@ st.markdown(
     :root {{--rm-chip-ink: {"#0C1A14" if _DARK else "#F4F1EA"};}}
     /* Secondary text inherits the theme colour; 72% keeps it above 6:1 in both themes. */
     .rm-note {{opacity: .72; font-size: .88rem; line-height: 1.6;}}
-    /* Signature: implications for the business are hypotheses, set apart from the evidence by a dashed frame. */
+    /* Signature: implications for practice are hypotheses, set apart from the evidence by a dashed frame. */
     .rm-hypothesis {{border: 1.5px dashed rgba(190, 135, 20, .85); background: rgba(214, 160, 40, .10);
                     padding: .65rem .9rem; margin: .4rem 0 .2rem;}}
     .rm-hypothesis b {{letter-spacing: .06em; text-transform: uppercase; font-size: .78rem;}}
@@ -542,18 +542,18 @@ def source_list(ids):
 
 
 # ------------------------------------------------------------------ answers
-HYPOTHESIS = re.compile(r"^\**\s*For (?:REWE|your business) \(hypothesis\):?\s*\**\s*", re.I)
+HYPOTHESIS = re.compile(r"^\**\s*For (?:REWE|your business|marketing practice) \(hypothesis\):?\s*\**\s*", re.I)
 
 
 def render_answer(text: str, ids: list):
-    """Evidence as normal text with APA citations; the business implication in a dashed hypothesis frame."""
+    """Evidence as normal text with APA citations; the practice implication in a dashed hypothesis frame."""
     body, hypotheses = [], []
     for line in text.splitlines():
         (hypotheses if HYPOTHESIS.match(line.strip()) else body).append(line)
     st.markdown("\n".join(body).strip())
     for h in hypotheses:
         claim = html.escape(HYPOTHESIS.sub("", h.strip()))
-        st.markdown(f'<div class="rm-hypothesis"><b>For your business · hypothesis</b><br>{claim}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="rm-hypothesis"><b>For marketing practice · hypothesis</b><br>{claim}</div>', unsafe_allow_html=True)
     if ids:
         with st.expander(f":material/menu_book: Evidence · {len(ids)} peer reviewed source{'s' if len(ids) > 1 else ''} (APA 7)"):
             source_list(ids)
@@ -1008,7 +1008,7 @@ def claim_body():
             if not r["counter_evidence"]:
                 st.caption("No contradicting study in the dataset.")
         if r.get("for_business") or r.get("for_rewe"):
-            st.markdown(f'<div class="rm-hypothesis"><b>For your business · hypothesis</b><br>{html.escape(r.get("for_business") or r.get("for_rewe"))}</div>',
+            st.markdown(f'<div class="rm-hypothesis"><b>For marketing practice · hypothesis</b><br>{html.escape(r.get("for_business") or r.get("for_rewe"))}</div>',
                         unsafe_allow_html=True)
         with st.expander(f":material/menu_book: Evidence · {len(r['ids'])} peer reviewed source{'s' if len(r['ids']) != 1 else ''} (APA 7)"):
             source_list(r["ids"])
@@ -1336,7 +1336,7 @@ def add_source_panel():
     c1, c2 = st.columns(2)
     pick = c1.selectbox("Topic", kb.topics() + [NEW_TOPIC], key="src_topic_pick")
     new_topic = c2.text_input("New topic name", key="src_topic_new", disabled=pick != NEW_TOPIC,
-                              placeholder="Mechanism & retail field, e.g. Scarcity Effects & Promotions")
+                              placeholder="Mechanism & marketing field, e.g. Scarcity Effects & Promotions")
     draft["topic"] = new_topic.strip() if pick == NEW_TOPIC else pick
     st.text_input("Mechanism", key="src_mechanism")
     st.text_area("Key findings", key="src_findings", height=110)
@@ -1359,6 +1359,14 @@ def add_source_panel():
             with st.spinner("Checking the source against Crossref ..."):
                 check = sources.verify(draft)
             issues = check["problems"]
+            if not issues:
+                with st.spinner("Checking that it is consumer psychology research ..."):
+                    try:
+                        scope = sources.scope_check(draft)
+                    except Exception as exc:
+                        scope = {"in_scope": False, "reason": f"The topic check failed ({exc}). Please try again."}
+                if not scope["in_scope"]:
+                    issues = [f"This does not look like consumer psychology research for marketing: {scope['reason']}"]
         if issues:
             st.error("**Not added yet:**  \n" + "  \n".join(issues))
         else:
@@ -1367,6 +1375,7 @@ def add_source_panel():
             data = sources.as_article(draft, new_id)
             data.pop("checked", None)
             data["verified"] = True
+            data["scope_checked"] = True
             who = p.get("name") or p.get("email") or "the team"
             data["checked_by"] = f"Added in the app by {who}; checked automatically on {date.today():%d.%m.%Y}: {check['checked']}"
             try:
@@ -1393,6 +1402,29 @@ def verify_open_sources():
         kb.compact_ids()  # close gaps left by sources removed earlier
     except Exception:
         pass
+    try:
+        scope_rows = [r for r in store.list_articles() if not r.get("scope_checked")]
+    except Exception:
+        scope_rows = []
+    if scope_rows:
+        with st.spinner(f"Checking that {len(scope_rows)} added source{'s' if len(scope_rows) != 1 else ''} fit consumer psychology ..."):
+            for r in scope_rows:
+                try:
+                    scope = sources.scope_check(r)
+                except Exception:
+                    continue  # try again next time
+                data = {k: v for k, v in r.items() if k not in ("id", "added_by", "added_at", "source")}
+                data["scope_checked"] = True
+                if not scope["in_scope"]:
+                    data["verified"] = False
+                    data["check_failed"] = True
+                    base = re.sub(r";.*$", "", data.get("checked_by") or f"Added in the app by {r.get('added_by') or 'the team'}")
+                    data["checked_by"] = f"{base}; automatic check failed: Not consumer psychology research for marketing. {scope['reason']}"
+                try:
+                    store.update_article(r["id"], data)
+                except Exception:
+                    break
+        kb.refresh()
     try:
         rows = [r for r in store.list_articles() if str(r.get("verified")).lower() != "true" and not r.get("check_failed")]
     except Exception:
@@ -1424,25 +1456,34 @@ def page_kb():
     migrate_topics_once()
     verify_open_sources()
     items = kb.articles()
+    open_items = [a for a in kb.all_articles() if not a["checked"]]
     c1, c2, c3 = st.columns(3)
-    c1.metric("Peer reviewed articles", len(items))
+    c1.metric("Peer reviewed articles in use", len(items))
     c2.metric("Topics", len(kb.topics()))
     c3.metric("Checked", f"{sum(a['checked'] for a in items)} of {len(items)}")
-    open_items = [a for a in items if not a["checked"]]
     if open_items:
         with st.container(border=True):
-            st.markdown(f":orange[:material/help:] **Not checked yet: {len(open_items)}**")
+            st.markdown(f":orange[:material/block:] **Not accepted: {len(open_items)}**  \n"
+                        ":gray[These sources did not pass the checks. RetailMind does not use them in answers or briefings.]")
             for a in open_items:
                 why = re.sub(r"^.*?automatic check failed:\s*", "", a.get("checked_by") or "")
-                st.markdown(f"**{a['id']}** · {html.escape(kb.reference(a))}  \n"
-                            f":gray[{html.escape(why or 'No DOI could be checked yet.')}]")
-            st.caption("Fix the details (remove the source and add it again with the correct DOI) or remove it.")
+                c_text, c_btn = st.columns([6, 1], vertical_alignment="center")
+                c_text.markdown(f"**{a['id']}** · {html.escape(kb.reference(a))}  \n"
+                                f":gray[{html.escape(why or 'No DOI could be checked yet.')}]")
+                if c_btn.button("Remove", key=f"rm_open_{a['id']}", icon=":material/delete:"):
+                    store.delete_article(a["id"])
+                    kb.refresh()
+                    moved = kb.compact_ids()
+                    st.session_state.src_saved = f"{a['id']} was removed." + (
+                        f" The sources after it moved up one number each ({moved} renumbered)." if moved else "")
+                    st.rerun()
+            st.caption("If a source is right but its details were wrong, remove it and add it again with the correct DOI.")
     if "src_saved" in st.session_state:
         st.success(st.session_state.pop("src_saved"))
     own = [t for t in kb.topics() if t not in kb.fixed_topics()]
     if own:
         with st.popover("Rename a topic", icon=":material/edit:"):
-            st.caption("For topics created in the app. Name them after the psychological mechanism and the retail field, "
+            st.caption("For topics created in the app. Name them after the psychological mechanism and the marketing field, "
                        "e.g. *Price Perception & Promotions* or *Social Influence & Influencers*.")
             old = st.selectbox("Topic", own, key="topic_old")
             new = st.text_input("New name", key="topic_new")

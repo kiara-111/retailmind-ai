@@ -23,7 +23,7 @@ RULES = {
     "Too short": "Readers often wanted more depth. Add one more concrete detail per finding.",
     "Too general": "Readers often found answers too general. Name the concrete mechanism, number and context of each study.",
     "Missing evidence": "Readers asked for more evidence. Cite an article for every single claim.",
-    "Hypothesis not marked": "Readers noticed unmarked interpretations. Label every implication for the reader's business explicitly as a hypothesis.",
+    "Hypothesis not marked": "Readers noticed unmarked interpretations. Label every implication for marketing practice explicitly as a hypothesis.",
     "Factually doubtful": "Readers doubted some facts. Stay strictly with what the article summaries say.",
 }
 

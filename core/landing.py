@@ -180,7 +180,7 @@ Every claim names its study in APA 7 with DOI, and the code removes any source t
 <div class="rm-call"><h4>Arrives on its own</h4><p>Choose topics, format, timing and channel once. Briefings reach your inbox
 or Telegram while you work on other things.</p></div>
 <div class="rm-call"><h4>From finding to decision</h4><p>Each briefing ends with options to test, the KPI to watch and a simple
-pilot rule. Implications for your business are marked as hypotheses.</p></div></div></section>
+pilot rule. Implications for marketing practice are marked as hypotheses.</p></div></div></section>
 
 <section class="rm-sec" id="how"><div class="rm-chip"><span>Process</span><i></i></div>
 <h2 class="rm-h2">How it<span class="l2">works</span></h2>

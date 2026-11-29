@@ -11,7 +11,7 @@ FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-
 
 
 def impl(s: dict) -> str:
-    """Implication for the reader's business (older briefings stored it as "rewe")."""
+    """Implication for marketing practice (older briefings stored it as "rewe")."""
     return s.get("impl") or s.get("rewe") or ""
 
 
@@ -64,7 +64,7 @@ def to_markdown(b: dict) -> str:
     out = [f"## {b['headline']}", "", b["lead"], ""]
     for s in b.get("sections", []):
         out += [f"### {s['mechanism']}", "", f"**What is happening?** {s['what']}", "",
-                f"**Why does it work?** {s['why']}", "", f"**For your business (hypothesis):** {impl(s)}", "",
+                f"**Why does it work?** {s['why']}", "", f"**For marketing practice (hypothesis):** {impl(s)}", "",
                 f"*Source: {_source_line(s['id'])}*", ""]
     for x in b.get("bullets", []):
         out.append(f"- {x['text']} ({_cite(x['id'])})")
@@ -85,7 +85,7 @@ def to_plain(b: dict) -> str:
     out = [b["headline"].upper(), "", b["lead"], ""]
     for s in b.get("sections", []):
         out += [s["mechanism"].upper(), f"What is happening? {s['what']}", f"Why does it work? {s['why']}",
-                f"For your business (hypothesis): {impl(s)}", f"Source: {_source_line(s['id'])}", ""]
+                f"For marketing practice (hypothesis): {impl(s)}", f"Source: {_source_line(s['id'])}", ""]
     for x in b.get("bullets", []):
         out.append(f"- {x['text']} ({_cite(x['id'])})")
     if b.get("takeaway"):
@@ -100,7 +100,7 @@ def to_plain(b: dict) -> str:
 def to_telegram(b: dict) -> str:
     out = [f"*{b['headline']}*", "", b["lead"], ""]
     for s in b.get("sections", []):
-        out += [f"*{s['mechanism']}*", f"{s['what']} {s['why']}", f"For your business (hypothesis): {impl(s)}",
+        out += [f"*{s['mechanism']}*", f"{s['what']} {s['why']}", f"For marketing practice (hypothesis): {impl(s)}",
                 f"Source: {_cite(s['id'])}", ""]
     for x in b.get("bullets", []):
         out.append(f"• {x['text']} ({_cite(x['id'])})")
@@ -144,7 +144,7 @@ def to_email_html(b: dict, topics: list, sources: list) -> str:
             f'{_label("What is happening")}{_p(s["what"], 15)}'
             f'{_label("Why it works")}{_p(s["why"], 15)}'
             f'<div style="margin:6px 0 10px;padding:10px 14px;border:1.5px dashed #C08A14;border-radius:8px;'
-            f'background:#FFF8E8">{_label("For your business · hypothesis")}{_p(impl(s), 15, INK, "margin:0")}</div>'
+            f'background:#FFF8E8">{_label("For marketing practice · hypothesis")}{_p(impl(s), 15, INK, "margin:0")}</div>'
             f'<div style="font-size:12px;color:{MUTED}">Source: {html.escape(_source_line(s["id"]))}</div>'
             f"</div>"
         )
@@ -235,7 +235,7 @@ def to_adaptive_card(b: dict, title: str, topics: list, sources: list, link: str
         body.append({"type": "Container", "separator": True, "spacing": "Medium", "items": [
             _tb(f"FINDING {i} · {s['mechanism'].upper()}", weight="Bolder", size="Small", color="Accent"),
             _tb(s["what"], spacing="Small"),
-            _tb(f"For your business (hypothesis): {impl(s)}", spacing="Small", color="Warning"),
+            _tb(f"For marketing practice (hypothesis): {impl(s)}", spacing="Small", color="Warning"),
             _tb(f"Source: {_source_line(s['id'])}", size="Small", isSubtle=True, spacing="Small"),
         ]})
     for x in b.get("bullets", []):

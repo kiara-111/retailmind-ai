@@ -105,14 +105,20 @@ def refresh():
     added_articles(force=True)
 
 
-def articles() -> list:
+def all_articles() -> list:
+    """Everything, including sources added in the app that have not passed the checks (for the knowledge base page)."""
     base = list(_load(os.path.getmtime(KB_PATH)))
     known = {a["id"] for a in base}
     return base + [a for a in added_articles() if a["id"] not in known]
 
 
+def articles() -> list:
+    """The sources RetailMind works with: the curated studies plus added sources that passed every check."""
+    return [a for a in all_articles() if a.get("source") != "app" or a["checked"]]
+
+
 def next_id() -> str:
-    numbers_used = [int(a["id"][1:]) for a in articles() if re.fullmatch(ID_RE, a["id"])]
+    numbers_used = [int(a["id"][1:]) for a in all_articles() if re.fullmatch(ID_RE, a["id"])]
     return f"R{(max(numbers_used) + 1) if numbers_used else 1:02d}"
 
 
@@ -121,7 +127,7 @@ def compact_ids() -> int:
     Automations that remember which studies they already sent are updated too. Returns the number renamed."""
     from . import store
 
-    items = articles()
+    items = all_articles()
     fixed = [int(a["id"][1:]) for a in items if a.get("source") != "app" and re.fullmatch(ID_RE, a["id"])]
     added = sorted((int(a["id"][1:]), a["id"]) for a in items if a.get("source") == "app" and re.fullmatch(ID_RE, a["id"]))
     expected = (max(fixed) if fixed else 0) + 1
@@ -144,7 +150,7 @@ def compact_ids() -> int:
 def find_duplicate(doi: str, title: str) -> dict:
     doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", (doi or "").strip()).lower()
     norm = lambda t: re.sub(r"[^a-z0-9]", "", (t or "").lower())
-    for a in articles():
+    for a in all_articles():
         if doi and a["doi"].lower() == doi:
             return a
         if title and norm(a["title"]) == norm(title):
@@ -153,7 +159,7 @@ def find_duplicate(doi: str, title: str) -> dict:
 
 
 def by_id() -> dict:
-    return {a["id"]: a for a in articles()}
+    return {a["id"]: a for a in all_articles()}
 
 
 def ordered() -> list:
@@ -171,7 +177,7 @@ def numbers() -> dict:
     return {a["id"]: n for n, a in enumerate(ordered(), 1)}
 
 
-# Topics are named "psychological mechanism & retail field". Old names still work (automations, saved sources).
+# Topics are named "psychological mechanism & marketing field". Old names still work (automations, saved sources).
 TOPIC_RENAMES = {
     "Nudging & Healthy Choices": "Choice Architecture & Healthy Choices",
     "Pricing & Promotions": "Price Perception & Promotions",
