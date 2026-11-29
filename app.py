@@ -1412,6 +1412,15 @@ def page_kb():
     c1.metric("Peer reviewed articles", len(items))
     c2.metric("Topics", len(kb.topics()))
     c3.metric("Checked", f"{sum(a['checked'] for a in items)} of {len(items)}")
+    open_items = [a for a in items if not a["checked"]]
+    if open_items:
+        with st.container(border=True):
+            st.markdown(f":orange[:material/help:] **Not checked yet: {len(open_items)}**")
+            for a in open_items:
+                why = re.sub(r"^.*?automatic check failed:\s*", "", a.get("checked_by") or "")
+                st.markdown(f"**{a['id']}** · {html.escape(kb.reference(a))}  \n"
+                            f":gray[{html.escape(why or 'No DOI could be checked yet.')}]")
+            st.caption("Fix the details (remove the source and add it again with the correct DOI) or remove it.")
     if "src_saved" in st.session_state:
         st.success(st.session_state.pop("src_saved"))
     if st.toggle(":material/library_add: Add a source", key="src_open"):
