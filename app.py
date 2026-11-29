@@ -513,7 +513,7 @@ def need_profile() -> dict:
     return p
 
 
-PAGE_GROUP = {"Automations": "Briefings", "Ask the research": "Research", "Analytics": "Team",
+PAGE_GROUP = {"Automations": "Briefings", "Ask the research": "Research", "Analytics": "Behind the scenes",
               "Knowledge base": "Behind the scenes", "Delivery log": "Behind the scenes", "Workflow": "Behind the scenes",
               "System check": "Behind the scenes"}
 
@@ -1608,9 +1608,9 @@ PAGES = {
     "main": [
         st.Page(page_automations, title="Automations", icon=":material/schedule_send:", url_path="automations", default=True),
         st.Page(page_research, title="Ask the research", icon=":material/forum:", url_path="research"),
-        st.Page(page_analytics, title="Analytics", icon=":material/insights:", url_path="analytics"),
     ],
     "control": [
+        st.Page(page_analytics, title="Analytics", icon=":material/insights:", url_path="analytics"),
         st.Page(page_kb, title="Knowledge base", icon=":material/menu_book:", url_path="knowledge-base"),
         st.Page(page_log, title="Delivery log", icon=":material/inbox:", url_path="delivery-log"),
         st.Page(page_workflow, title="Workflow", icon=":material/account_tree:", url_path="workflow"),
@@ -1622,12 +1622,27 @@ PAGES = {
 def nav_sidebar(current):
     """Everyday pages on top; the pages for checking the system sit in a collapsed section."""
     with st.sidebar:
-        st.markdown('<div class="rm-side">Menu</div>', unsafe_allow_html=True)
-        for page in PAGES["main"]:
-            st.page_link(page)
+        active = next((n for n, page in enumerate(PAGES["main"], 1) if page.url_path == current.url_path), 0)
+        tint = "rgba(224,165,38,.14)" if _DARK else "rgba(31,111,74,.10)"
+        st.markdown(f"""<style>
+        .st-key-rm_mainnav {{gap: 0 !important; margin-bottom: .35rem;}}
+        .st-key-rm_mainnav > [data-testid="stElementContainer"] {{margin: 0 0 .65rem !important;}}
+        .st-key-rm_mainnav [data-testid="stPageLink"] {{margin: 0 !important;}}
+        .st-key-rm_mainnav a[data-testid="stPageLink-NavLink"] {{border: 1px solid rgba(128,128,128,.38); border-radius: 0;
+            padding: .85rem 1rem; gap: .75rem; background: transparent; transition: border-color .15s, background .15s;}}
+        .st-key-rm_mainnav a[data-testid="stPageLink-NavLink"]:hover {{border-color: {_ACCENT};}}
+        .st-key-rm_mainnav a[data-testid="stPageLink-NavLink"] p {{font: 600 1rem "RM Display", sans-serif !important;
+            text-transform: uppercase; letter-spacing: .07em;}}
+        .st-key-rm_mainnav [data-testid="stIconMaterial"] {{font-size: 1.35rem !important;}}
+        .st-key-rm_mainnav > [data-testid="stElementContainer"]:nth-child({active}) a[data-testid="stPageLink-NavLink"] {{
+            border-color: {_ACCENT}; background: {tint}; box-shadow: inset 4px 0 0 {_ACCENT};}}
+        </style>""", unsafe_allow_html=True)
+        with st.container(key="rm_mainnav"):
+            for page in PAGES["main"]:
+                st.page_link(page)
         inside = any(current.url_path == page.url_path for page in PAGES["control"])
         with st.expander("Behind the scenes", icon=":material/tune:", expanded=inside):
-            st.caption("Sources, delivery log, backend workflow and system status.")
+            st.caption("Usage analytics, sources, delivery log, backend workflow and system status.")
             for page in PAGES["control"]:
                 st.page_link(page)
         st.divider()
