@@ -278,6 +278,13 @@ def all_subscriptions() -> list:
     return [{"id": s.get("id"), "channel": s.get("channel"), "format": s.get("format")} for s in _read()["subscriptions"]]
 
 
+def covered_ids_all() -> list:
+    """Id and covered study ids of every automation (for renumbering sources)."""
+    if backend() == "supabase":
+        return _sb("GET", "subscriptions", {"select": "id,covered_ids"})
+    return [{"id": s.get("id"), "covered_ids": s.get("covered_ids") or []} for s in _read()["subscriptions"]]
+
+
 def all_deliveries(limit: int = 1000) -> list:
     if backend() == "supabase":
         return _sb("GET", "deliveries", {"select": "id,created_at,channel,format,trigger,status", "order": "created_at.desc", "limit": str(limit)})
@@ -334,6 +341,17 @@ def update_article(article_id: str, data: dict):
     for r in data_all.get("articles", []):
         if r["id"] == article_id:
             r["data"] = data
+    _write(data_all)
+
+
+def rename_article(old_id: str, new_id: str):
+    if backend() == "supabase":
+        _sb("PATCH", "articles", {"id": f"eq.{old_id}"}, {"id": new_id})
+        return
+    data_all = _read()
+    for r in data_all.get("articles", []):
+        if r["id"] == old_id:
+            r["id"] = new_id
     _write(data_all)
 
 

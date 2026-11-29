@@ -1379,6 +1379,10 @@ def verify_open_sources():
         return
     st.session_state.kb_verified_once = True
     try:
+        kb.compact_ids()  # close gaps left by sources removed earlier
+    except Exception:
+        pass
+    try:
         rows = [r for r in store.list_articles() if str(r.get("verified")).lower() != "true" and not r.get("check_failed")]
     except Exception:
         return
@@ -1447,11 +1451,14 @@ def page_kb():
             if a.get("source") == "app":
                 st.caption(a.get("checked_by", ""))
                 with st.popover("Remove", icon=":material/delete:"):
-                    st.write(f"Remove {a['id']} from the knowledge base? Briefings that already cite it keep their text.")
+                    st.write(f"Remove {a['id']} from the knowledge base? The sources after it move up one number.")
                     if st.button("Yes, remove", key=f"rm_{a['id']}", type="primary"):
                         try:
                             store.delete_article(a["id"])
                             kb.refresh()
+                            moved = kb.compact_ids()
+                            st.session_state.src_saved = (f"{a['id']} was removed." + (
+                                f" The sources after it moved up one number each ({moved} renumbered)." if moved else ""))
                             st.rerun()
                         except Exception as exc:
                             st.error(str(exc))

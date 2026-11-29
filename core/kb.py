@@ -115,6 +115,31 @@ def next_id() -> str:
     return f"R{(max(numbers_used) + 1) if numbers_used else 1:02d}"
 
 
+def compact_ids() -> int:
+    """Closes gaps after a source added in the app was removed: R46 becomes R45 and so on.
+    Automations that remember which studies they already sent are updated too. Returns the number renamed."""
+    from . import store
+
+    items = articles()
+    fixed = [int(a["id"][1:]) for a in items if a.get("source") != "app" and re.fullmatch(ID_RE, a["id"])]
+    added = sorted((int(a["id"][1:]), a["id"]) for a in items if a.get("source") == "app" and re.fullmatch(ID_RE, a["id"]))
+    expected = (max(fixed) if fixed else 0) + 1
+    mapping = {}
+    for number, old in added:
+        new = f"R{expected:02d}"
+        if number != expected:
+            store.rename_article(old, new)
+            mapping[old] = new
+        expected += 1
+    if mapping:
+        for sub in store.covered_ids_all():
+            ids = sub.get("covered_ids") or []
+            if any(i in mapping for i in ids):
+                store.update_subscription(sub["id"], {"covered_ids": [mapping.get(i, i) for i in ids]})
+        refresh()
+    return len(mapping)
+
+
 def find_duplicate(doi: str, title: str) -> dict:
     doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", (doi or "").strip()).lower()
     norm = lambda t: re.sub(r"[^a-z0-9]", "", (t or "").lower())
