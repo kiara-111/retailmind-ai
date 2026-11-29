@@ -180,3 +180,44 @@ def problems(draft: dict) -> list:
     if doi and not re.match(r"^(https?://(dx\.)?doi\.org/)?10\.\d{4,9}/\S+$", doi):
         out.append("The DOI does not look valid (it starts with 10.).")
     return out
+
+
+# ---------------------------------------------------------------- automatic check before a source is accepted
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
+
+
+def _surnames(authors: str) -> list:
+    return [_norm(a.split(",")[0]) for a in re.split(r";", authors or "") if a.strip()]
+
+
+def verify(draft: dict) -> dict:
+    """Checks a new source against Crossref. Returns {"ok": bool, "problems": [...], "checked": "..."}.
+    Accepted are journal articles whose DOI exists and whose title, first author and year match what was entered."""
+    from difflib import SequenceMatcher
+
+    doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", str(draft.get("doi") or "").strip())
+    if not doi:
+        return {"ok": False, "problems": ["Add the DOI: the system checks every new source against Crossref by its DOI."]}
+    try:
+        ref = lookup_doi(doi)
+    except LookupError as exc:
+        return {"ok": False, "problems": [str(exc)]}
+    except Exception as exc:
+        return {"ok": False, "problems": [f"Crossref could not be reached for the check ({exc}). Please try again in a minute."]}
+    out = []
+    if ref.get("type") and ref["type"] != "journal-article":
+        out.append(f"Crossref lists this DOI as *{ref['type']}*. The knowledge base takes peer reviewed journal articles only.")
+    a, b = _norm(draft.get("title")), _norm(ref.get("title"))
+    if a and b and not (a in b or b in a or SequenceMatcher(None, a, b).ratio() >= 0.85):
+        out.append(f"The title does not match the DOI. Crossref has: “{ref.get('title')}”.")
+    mine, theirs = _surnames(draft.get("authors")), _surnames(ref.get("authors"))
+    if mine and theirs and mine[0] not in theirs and theirs[0] not in mine:
+        out.append(f"The first author does not match the DOI. Crossref has: {ref.get('authors', '').split(';')[0]}.")
+    try:
+        if ref.get("year") and abs(int(draft.get("year")) - int(ref["year"])) > 1:
+            out.append(f"The year does not match the DOI. Crossref has {ref['year']}.")
+    except (TypeError, ValueError):
+        pass
+    checked = "DOI, title, first author, year and article type match Crossref"
+    return {"ok": not out, "problems": out, "checked": checked, "crossref": ref}

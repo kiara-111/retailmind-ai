@@ -1,5 +1,5 @@
 """Delivery channels: email over SMTP, Telegram over the Bot API, Microsoft Teams over a Workflows webhook,
-WhatsApp over the Meta Cloud API, plus share links (Teams, LinkedIn, mail forward)."""
+plus share links (Teams, LinkedIn, mail forward)."""
 import hashlib
 import html
 import re
@@ -282,59 +282,3 @@ def teams_test_card() -> dict:
             "actions": [{"type": "Action.OpenUrl", "title": "Open RetailMind AI", "url": briefing_url()}]}
 
 
-# ---------------------------------------------------------------- WhatsApp (Meta Cloud API, approved template)
-class WhatsAppNotConnected(RuntimeError):
-    """No WhatsApp number saved or WhatsApp not configured."""
-
-
-def whatsapp_ready() -> bool:
-    return config.has("WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID")
-
-
-def clean_number(number: str) -> str:
-    digits = re.sub(r"\D", "", number or "")
-    if digits.startswith("00"):
-        digits = digits[2:]
-    if digits.startswith("0"):  # national format like 0176...: assume Germany
-        digits = "49" + digits[1:]
-    if not 8 <= len(digits) <= 15:
-        raise ValueError("Please enter the mobile number with country code, for example +49 176 12345678.")
-    return digits
-
-
-def _wa_param(text: str, limit: int) -> str:
-    # template parameters may not contain line breaks, tabs or more than 4 spaces in a row
-    text = re.sub(r"\s+", " ", text or "").strip()
-    return (text[: limit - 1] + "…") if len(text) > limit else (text or "-")
-
-
-def send_whatsapp(number: str, topic: str, key_message: str, delivery_id: str) -> str:
-    """Sends the approved template: topic and key message in the text, a button that opens the full briefing."""
-    if not whatsapp_ready():
-        raise WhatsAppNotConnected("WhatsApp is not set up (WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID missing).")
-    if not number:
-        raise WhatsAppNotConnected("WhatsApp is not connected yet. Click Connect WhatsApp in the sidebar.")
-    version = config.get("WHATSAPP_API_VERSION", "v25.0")
-    url = f"https://graph.facebook.com/{version}/{config.get('WHATSAPP_PHONE_NUMBER_ID')}/messages"
-    body = {
-        "messaging_product": "whatsapp", "recipient_type": "individual", "to": clean_number(number), "type": "template",
-        "template": {
-            "name": config.get("WHATSAPP_TEMPLATE", "retailmind_briefing"),
-            "language": {"code": config.get("WHATSAPP_TEMPLATE_LANG", "en")},
-            "components": [
-                {"type": "body", "parameters": [{"type": "text", "text": _wa_param(topic, 60)},
-                                                {"type": "text", "text": _wa_param(key_message, 300)}]},
-                {"type": "button", "sub_type": "url", "index": "0",
-                 "parameters": [{"type": "text", "text": delivery_id or "welcome"}]},
-            ],
-        },
-    }
-    r = requests.post(url, json=body, headers={"Authorization": f"Bearer {config.get('WHATSAPP_TOKEN')}"}, timeout=30)
-    try:
-        data = r.json()
-    except ValueError:
-        raise RuntimeError(f"WhatsApp answered with status {r.status_code}.")
-    if r.status_code >= 300 or "error" in data:
-        err = data.get("error", {})
-        raise RuntimeError(f"WhatsApp: {err.get('message', 'unknown error')} (code {err.get('code', r.status_code)})")
-    return "WhatsApp message sent"

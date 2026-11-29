@@ -66,8 +66,8 @@ def _clean_added(a: dict) -> dict:
     out = {k: str(a.get(k) or "").strip() for k in list(COLUMNS) + list(OPTIONAL)}
     out["id"] = a["id"]
     out["doi"] = re.sub(r"^https?://(dx\.)?doi\.org/", "", out["doi"])
-    out["checked_by"] = out["checked_by"] or f"Added in the app by {a.get('added_by') or 'the team'}; team check open"
-    out["checked"] = False
+    out["checked_by"] = out["checked_by"] or f"Added in the app by {a.get('added_by') or 'the team'}"
+    out["checked"] = str(a.get("verified")).lower() == "true"
     out["source"] = "app"
     out["added_by"] = a.get("added_by", "")
     return out

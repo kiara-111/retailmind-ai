@@ -77,12 +77,21 @@ FALLBACK_NOTE = ("This was meant for {channel}, but your {channel} is not connec
                  "(sidebar, Channels) to receive the next issue there.\n\n")
 
 
+def effective_channel(sub: dict) -> str:
+    """Email, Telegram or Teams. Old automations saved as "whatsapp" go to Telegram if a chat is connected
+    (the database column called whatsapp holds the Telegram chat id), otherwise to email."""
+    channel = sub.get("channel")
+    if channel in ("email", "telegram", "teams"):
+        return channel
+    if str(sub.get("whatsapp") or "").lstrip("-").isdigit():
+        return "telegram"
+    return "email"
+
+
 def deliver(sub: dict, piece: dict, step=_noop) -> str:
-    channel = sub["channel"]
-    if channel == "whatsapp" and not sub.get("wa_number") and str(sub.get("whatsapp") or "").lstrip("-").isdigit():
-        channel = "telegram"  # automations from before the switch stored a Telegram chat in the old whatsapp column
+    channel = effective_channel(sub)
     step("switch")
-    step(channel if channel in ("telegram", "teams", "whatsapp") else "email")
+    step(channel)
     link = channels.briefing_url(piece.get("delivery_id", ""))
     try:
         if channel == "telegram":
@@ -106,11 +115,7 @@ def deliver(sub: dict, piece: dict, step=_noop) -> str:
                     {"type": "TextBlock", "text": piece["body"][:2500], "wrap": True}],
                     "actions": [{"type": "Action.OpenUrl", "title": "Read the full briefing", "url": link}]}
             return channels.send_teams(sub.get("teams_webhook", ""), card)
-        if channel == "whatsapp":
-            key = brief.share_text(piece["brief"]) if piece.get("brief") else piece["body"][:280]
-            topics = ", ".join(sub.get("topics") or []) or "consumer psychology"
-            return channels.send_whatsapp(sub.get("wa_number", ""), topics, key, piece.get("delivery_id", ""))
-    except (channels.TelegramNotConnected, channels.TeamsNotConnected, channels.WhatsAppNotConnected) as exc:
+    except (channels.TelegramNotConnected, channels.TeamsNotConnected) as exc:
         name = llm.CHANNELS.get(channel, channel)
         _email(sub, piece, FALLBACK_NOTE.format(channel=name))
         return f"{name} not connected, delivered by email instead. ({exc})"
@@ -119,7 +124,7 @@ def deliver(sub: dict, piece: dict, step=_noop) -> str:
 
 STEP_TITLES = {"kb": "Pick studies", "claude": "Write briefing", "check": "Evidence check", "layout": "Build layout",
                "switch": "Route by channel", "email": "Email", "telegram": "Telegram", "teams": "Microsoft Teams",
-               "whatsapp": "WhatsApp", "log": "Log delivery"}
+               "log": "Log delivery"}
 
 
 def run(sub: dict, trigger: str = "schedule", progress=None) -> dict:
@@ -156,7 +161,7 @@ def run(sub: dict, trigger: str = "schedule", progress=None) -> dict:
         detail = f"{STEP_TITLES.get(current['step'], 'Run')}: {str(exc)[:380]}"
 
     if piece:
-        piece["trace"].update(channel=llm.CHANNELS.get(sub["channel"], sub["channel"]), delivery=detail, status=status)
+        piece["trace"].update(channel=llm.CHANNELS.get(effective_channel(sub), sub["channel"]), delivery=detail, status=status)
     changes = {}
     if status == "sent":
         changes["covered_ids"] = piece["covered"]

@@ -3,7 +3,7 @@ import html
 import json
 import re
 import time
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pandas as pd
 import streamlit as st
@@ -58,7 +58,9 @@ st.markdown(
     .stTabs [data-testid="stTab"][aria-selected="true"] {{border-color: {_ACCENT};
         background: {"rgba(224,165,38,.12)" if _DARK else "rgba(31,111,74,.10)"}; box-shadow: inset 0 -3px 0 {_ACCENT};}}
     .stTabs [role="tabpanel"] {{padding-top: .9rem;}}
-    [data-testid="stSidebarNavLink"] span {{text-transform: uppercase; letter-spacing: .05em; font-size: .78rem;}}
+    [data-testid="stSidebarNavLink"] span, [data-testid="stSidebar"] [data-testid="stPageLink"] p {{text-transform: uppercase; letter-spacing: .05em; font-size: .78rem;}}
+    [data-testid="stSidebar"] [data-testid="stPageLink"] {{margin: 0;}}
+    [data-testid="stSidebar"] [data-testid="stExpander"] summary p {{text-transform: uppercase; letter-spacing: .06em; font-size: .74rem;}}
     [data-testid="stNavSectionHeader"] {{font-family: "RM Display", sans-serif; text-transform: uppercase; letter-spacing: .1em; font-size: .72rem;}}
     [data-testid="stMetricValue"] {{font-family: "RM Display", sans-serif;}}
     [data-testid="stExpander"] summary p {{font-weight: 500;}}
@@ -80,7 +82,7 @@ PRESETS = [
 
 # ------------------------------------------------------------------ access and profile
 def public_briefing(bid: str):
-    """Read only page for one briefing (link from WhatsApp, Teams, mail). The id is a random UUID."""
+    """Read only page for one briefing (link from Teams, Telegram or mail). The id is a random UUID."""
     import markdown as mdlib
 
     from core import landing
@@ -116,7 +118,7 @@ def load_channels(p: dict):
         p["telegram"] = store.telegram_chat_id(p["email"])
     except Exception:
         p["telegram"] = ""
-    for key, field in (("teams", "teams_webhook"), ("wa", "wa_number")):
+    for key, field in (("teams", "teams_webhook"),):
         try:
             p[key] = store.channel_value(p["email"], field)
         except Exception:
@@ -126,7 +128,7 @@ def load_channels(p: dict):
 def sign_in(name: str, email: str, remember: bool = True):
     from core import auth
 
-    p = st.session_state.setdefault("profile", {"name": "", "email": "", "telegram": "", "teams": "", "wa": ""})
+    p = st.session_state.setdefault("profile", {"name": "", "email": "", "telegram": "", "teams": ""})
     p.update(name=name.strip(), email=email.strip().lower())
     load_channels(p)
     st.session_state.authed = True
@@ -140,7 +142,7 @@ def sign_out():
     st.session_state.authed = False
     st.session_state.signed_out = True
     st.session_state.pending_cookie = ""
-    st.session_state.profile = {"name": "", "email": "", "telegram": "", "teams": "", "wa": ""}
+    st.session_state.profile = {"name": "", "email": "", "telegram": "", "teams": ""}
     for key in ("messages", "proposal", "login"):
         st.session_state.pop(key, None)
 
@@ -280,9 +282,8 @@ def gate():
 def profile_sidebar():
     dark = (getattr(st.context.theme, "type", None) or "light").lower() == "dark"
     st.logo(f"assets/logo_on_{'dark' if dark else 'light'}.png", size="large", icon_image="assets/icon.png")
-    p = st.session_state.setdefault("profile", {"name": "", "email": "", "telegram": "", "teams": "", "wa": ""})
+    p = st.session_state.setdefault("profile", {"name": "", "email": "", "telegram": "", "teams": ""})
     p.setdefault("teams", "")
-    p.setdefault("wa", "")
     with st.sidebar:
         st.markdown('<div class="rm-side">Profile</div>', unsafe_allow_html=True)
         if login_required():
@@ -306,7 +307,6 @@ def profile_sidebar():
                 st.caption(f"Signed in as {p['email']}")
             telegram_box(p)
             teams_box(p)
-            whatsapp_box(p)
             if "flash_channel" in st.session_state:
                 st.success(st.session_state.pop("flash_channel"))
         st.divider()
@@ -314,8 +314,8 @@ def profile_sidebar():
         st.caption(f"**RetailMind AI**  \n{DISCLAIMER}")
 
 
-PAGE_PATHS = ["", "ask", "claim-check", "knowledge-base", "automations", "delivery-log", "workflow", "analytics",
-              "system-check"]
+PAGE_PATHS = ["", "automations", "research", "analytics", "knowledge-base", "delivery-log", "workflow", "system-check",
+              "ask", "claim-check"]
 
 # Streamlit keeps each visitor's theme choice ("Light", "Dark" or "System") in that browser's
 # localStorage and reads it when the page loads. Writing it there and reloading switches the theme
@@ -452,16 +452,6 @@ so you can pick any channel or group chat you are a member of (private channels 
    open your workflow, the address is in the first step *When a Teams webhook request is received*.
 5. **Paste it here and click Connect and send test.** A short card appears in the channel."""
 
-WHATSAPP_STEPS = """WhatsApp only allows business messages that use a template approved by Meta. RetailMind sends the
-**topic and the key message** to WhatsApp, with a button that opens the full briefing in the browser.
-
-1. Enter your **mobile number with country code**, for example +49 176 12345678.
-2. Click **Connect and send test**. A test message arrives on WhatsApp.
-
-During the prototype phase Meta only delivers to numbers that the team has added as test recipients (up to five).
-If nothing arrives, ask the team to add your number in Meta."""
-
-
 def teams_box(p: dict):
     st.markdown('<div class="rm-side">Microsoft Teams</div>', unsafe_allow_html=True)
     if p.get("teams"):
@@ -496,42 +486,6 @@ def teams_dialog(p: dict):
         st.rerun()
 
 
-def whatsapp_box(p: dict):
-    st.markdown('<div class="rm-side">WhatsApp</div>', unsafe_allow_html=True)
-    if not channels.whatsapp_ready():
-        st.caption("WhatsApp is not set up yet (see System check).")
-        return
-    if p.get("wa"):
-        c1, c2 = st.columns([1.3, 1], vertical_alignment="center")
-        c1.markdown(":green-badge[:material/check: Connected]")
-        if c2.button("Change", key="wa_change", width="stretch"):
-            whatsapp_dialog(p)
-        return
-    st.caption("Get the key message on WhatsApp, with a link to the full briefing.")
-    if st.button("Connect WhatsApp", icon=":material/chat:", width="stretch"):
-        whatsapp_dialog(p)
-
-
-@st.dialog("Connect WhatsApp", width="large", icon=":material/chat:")
-def whatsapp_dialog(p: dict):
-    st.markdown(WHATSAPP_STEPS)
-    number = st.text_input("Mobile number with country code", placeholder="+49 176 12345678")
-    if st.button("Connect and send test", type="primary", width="stretch"):
-        try:
-            clean = channels.clean_number(number)
-            channels.send_whatsapp(clean, "Connection test", "Your WhatsApp is connected to RetailMind AI.", "")
-        except Exception as exc:
-            st.error(str(exc))
-            return
-        p["wa"] = clean
-        try:
-            store.set_channel_value(p["email"], "wa_number", clean)
-        except Exception as exc:
-            st.warning(str(exc))
-        st.session_state.flash_channel = "WhatsApp connected. A test message is on its way."
-        st.rerun()
-
-
 def share_row(title: str, text: str, link: str, key: str, piece: dict = None, fmt: str = ""):
     """Share and export buttons under a briefing."""
     cols = st.columns(3)
@@ -559,9 +513,9 @@ def need_profile() -> dict:
     return p
 
 
-PAGE_GROUP = {"Ask the research": "Research", "Claim check": "Research", "Knowledge base": "Research",
-              "Automations": "Briefings", "Delivery log": "Briefings", "Workflow": "Team", "Analytics": "Team",
-              "System check": "Team"}
+PAGE_GROUP = {"Automations": "Briefings", "Ask the research": "Research", "Analytics": "Team",
+              "Knowledge base": "Behind the scenes", "Delivery log": "Behind the scenes", "Workflow": "Behind the scenes",
+              "System check": "Behind the scenes"}
 
 
 def header(title: str, lead: str):
@@ -659,8 +613,27 @@ def trace_from_record(r: dict) -> dict:
 
 
 # ------------------------------------------------------------------ page: chat
-def page_chat():
-    header("Ask the research", "Answers come only from the curated set of peer reviewed articles. Every claim carries its source.")
+RESEARCH_MODES = {"ask": ":material/forum: Ask a question", "claim": ":material/fact_check: Check a claim"}
+RESEARCH_LEADS = {
+    "ask": "Answers come only from the curated set of peer reviewed articles. Every claim carries its source.",
+    "claim": "Test a marketing assumption against the peer reviewed dataset. RetailMind shows the evidence and the "
+             "counter-evidence, or says plainly that the dataset has none.",
+}
+
+
+def page_research():
+    """Ask the research and Claim check on one page, switched at the top."""
+    mode = st.session_state.get("research_mode") or "ask"
+    header("Ask the research", RESEARCH_LEADS[mode])
+    mode = st.segmented_control("What do you want to do?", list(RESEARCH_MODES), format_func=RESEARCH_MODES.get,
+                                key="research_mode", default="ask") or "ask"
+    if mode == "claim":
+        claim_body()
+    else:
+        chat_body()
+
+
+def chat_body():
     selected = st.multiselect("Limit to topics (optional)", kb.topics(), placeholder="All topics")
     chat = st.session_state.setdefault("chat", [])
     if not chat:
@@ -721,23 +694,19 @@ def page_chat():
 # ------------------------------------------------------------------ page: automations
 def describe_sub(s: dict) -> str:
     topics = ", ".join(s.get("topics") or []) or "All topics"
-    return f"**{llm.FORMATS[s['format']]}** via **{llm.CHANNELS[s['channel']]}**  ·  {schedule.describe(s)}  ·  {topics}"
+    return f"**{llm.FORMATS[s['format']]}** via **{llm.CHANNELS.get(engine.effective_channel(s), s['channel'])}**  ·  {schedule.describe(s)}  ·  {topics}"
 
 
 def save_sub(p: dict, spec: dict):
     if spec["channel"] == "teams" and not p.get("teams"):
         st.error("Connect Teams first: click **Connect Teams** in the sidebar and follow the steps.")
         return
-    if spec["channel"] == "whatsapp" and not p.get("wa"):
-        st.error("Connect WhatsApp first: click **Connect WhatsApp** in the sidebar." if channels.whatsapp_ready()
-                 else "WhatsApp is not set up for this app yet (see System check).")
-        return
     if spec["channel"] == "telegram" and not p.get("telegram"):
         st.error("Connect Telegram first: click **Connect Telegram** in the sidebar and follow the four steps.")
         return
     # the column is still called "whatsapp" in the database; it holds the Telegram chat id
     sub = {"user_name": p["name"], "email": p["email"], "whatsapp": p.get("telegram", ""),
-           "teams_webhook": p.get("teams", ""), "wa_number": p.get("wa", ""), **spec}
+           "teams_webhook": p.get("teams", ""), **spec}
     sub["topics"] = spec.get("topics") or []
     try:
         store.add_subscription(sub)
@@ -969,9 +938,7 @@ CLAIM_EXAMPLES = [
 ]
 
 
-def page_claim():
-    header("Claim check", "Test a marketing assumption against the peer reviewed dataset. "
-                          "RetailMind shows the evidence and the counter-evidence, or says plainly that the dataset has none.")
+def claim_body():
     selected = st.multiselect("Limit to topics (optional)", kb.topics(), placeholder="All topics", key="claim_topics")
     cols = st.columns(len(CLAIM_EXAMPLES))
     for col, ex in zip(cols, CLAIM_EXAMPLES):
@@ -1362,33 +1329,36 @@ def add_source_panel():
     st.text_area("Limitations", key="src_limitations", height=80)
     st.text_area("Relevance for REWE (hypothesis)", key="src_relevance", height=80)
     draft.update({k: st.session_state.get(f"src_{k}", "") for k in ("mechanism", "findings", "method", "limitations", "relevance")})
-    risky = (meta.get("type") and meta["type"] != "journal-article") or meta.get("peer_reviewed") in ("no", "unclear")
-    if risky:
-        why = (f"Crossref lists this as *{meta['type']}*." if meta.get("type") and meta["type"] != "journal-article"
-               else meta.get("peer_review_note") or "It is not clear whether this article is peer reviewed.")
-        st.warning(f"The knowledge base takes peer reviewed journal articles only. {why}")
-        st.checkbox("I checked: this is a peer reviewed journal article.", key="src_confirm")
+    if meta.get("peer_reviewed") in ("no", "unclear") and meta.get("peer_review_note"):
+        st.caption(f":material/info: {meta['peer_review_note']}")
+    st.caption(":material/verified: When you add it, the system checks the DOI against Crossref (journal article, title, "
+               "first author, year). If everything matches, the source is accepted right away and used in answers and briefings.")
     c1, c2, _ = st.columns([1.2, 1, 2])
-    if c1.button("Save to knowledge base", type="primary", icon=":material/library_add:"):
+    if c1.button("Check and add", type="primary", icon=":material/library_add:"):
         issues = sources.problems(draft)
         dup = kb.find_duplicate(draft["doi"], draft["title"])
         if dup:
             issues.append(f"This article is already in the knowledge base as {dup['id']}.")
-        if risky and not st.session_state.get("src_confirm"):
-            issues.append("Please confirm that the article is peer reviewed.")
+        check = {}
+        if not issues:
+            with st.spinner("Checking the source against Crossref ..."):
+                check = sources.verify(draft)
+            issues = check["problems"]
         if issues:
-            st.error("  \n".join(issues))
+            st.error("**Not added yet:**  \n" + "  \n".join(issues))
         else:
             p = st.session_state.get("profile") or {}
             new_id = kb.next_id()
             data = sources.as_article(draft, new_id)
             data.pop("checked", None)
-            data["checked_by"] = f"Added in the app by {p.get('name') or p.get('email') or 'the team'}; team check open"
+            data["verified"] = True
+            who = p.get("name") or p.get("email") or "the team"
+            data["checked_by"] = f"Added in the app by {who}; checked automatically on {date.today():%d.%m.%Y}: {check['checked']}"
             try:
                 store.add_article(new_id, {k: v for k, v in data.items() if k != "id"}, p.get("email", ""))
                 kb.refresh()
                 clear_source_state()
-                st.session_state.src_saved = f"Saved as {new_id}. It is used in answers and briefings from now on."
+                st.session_state.src_saved = f"{new_id} passed the check and is now part of the knowledge base. It is used in answers and briefings from now on."
                 st.rerun()
             except Exception as exc:
                 st.error(str(exc))
@@ -1397,13 +1367,47 @@ def add_source_panel():
         st.rerun()
 
 
+def verify_open_sources():
+    """Sources added before the automatic check: run the same Crossref check once and accept those that pass."""
+    from core import sources
+
+    if st.session_state.get("kb_verified_once"):
+        return
+    st.session_state.kb_verified_once = True
+    try:
+        rows = [r for r in store.list_articles() if str(r.get("verified")).lower() != "true" and not r.get("check_failed")]
+    except Exception:
+        return
+    if not rows:
+        return
+    with st.spinner(f"Checking {len(rows)} added source{'s' if len(rows) != 1 else ''} against Crossref ..."):
+        for r in rows:
+            data = {k: v for k, v in r.items() if k not in ("id", "added_by", "added_at", "source")}
+            result = sources.verify(r)
+            if any("could not be reached" in x for x in result["problems"]):
+                continue  # try again next time
+            base = re.sub(r";? ?team check open$", "", data.get("checked_by") or f"Added in the app by {r.get('added_by') or 'the team'}")
+            if result["ok"]:
+                data["verified"] = True
+                data["checked_by"] = f"{base}; checked automatically on {date.today():%d.%m.%Y}: {result['checked']}"
+            else:
+                data["check_failed"] = True
+                data["checked_by"] = f"{base}; automatic check failed: {' '.join(result['problems'])}"
+            try:
+                store.update_article(r["id"], data)
+            except Exception:
+                return
+    kb.refresh()
+
+
 def page_kb():
     header("Knowledge base", "The fixed foundation of every answer and every delivery: peer reviewed journal articles only.")
+    verify_open_sources()
     items = kb.articles()
     c1, c2, c3 = st.columns(3)
     c1.metric("Peer reviewed articles", len(items))
     c2.metric("Topics", len(kb.topics()))
-    c3.metric("Read from source", f"{sum(a['checked'] for a in items)} of {len(items)}")
+    c3.metric("Checked", f"{sum(a['checked'] for a in items)} of {len(items)}")
     if "src_saved" in st.session_state:
         st.success(st.session_state.pop("src_saved"))
     if st.toggle(":material/library_add: Add a source", key="src_open"):
@@ -1412,7 +1416,11 @@ def page_kb():
     selected = st.multiselect("Topic", kb.topics(), placeholder="All topics")
     for a in sorted(kb.by_topics(selected), key=lambda x: x["id"]):
         with st.expander(f"{a['id']}  ·  {kb.short_cite(a)}  ·  {a['title']}"):
-            check = ":green-badge[:material/verified: Read from source]" if a["checked"] else ":orange-badge[:material/help: Not yet verified]"
+            if a.get("source") == "app":
+                check = (":green-badge[:material/verified: Checked against Crossref]" if a["checked"]
+                         else ":orange-badge[:material/help: Check failed, see note]")
+            else:
+                check = ":green-badge[:material/verified: Read from source]" if a["checked"] else ":orange-badge[:material/help: Not yet verified]"
             added = "  :blue-badge[:material/library_add: Added in the app]" if a.get("source") == "app" else ""
             st.markdown(f":gray-badge[{a['topic']}] {check}{added}")
             st.markdown(f"**Mechanism:** {a['mechanism']}")
@@ -1514,9 +1522,6 @@ def page_check():
         f"Sender: {config.get('SMTP_USER')}" if config.has("SMTP_USER", "SMTP_PASSWORD") else "SMTP_USER / SMTP_PASSWORD missing")
     row("Microsoft Teams", True, "No app secret needed. Each person connects their own channel in the sidebar"
         + (" (you are connected)." if p.get("teams") else "."))
-    row("WhatsApp", channels.whatsapp_ready(),
-        "Meta Cloud API configured" + (" and your number is connected" if p.get("wa") else "")
-        if channels.whatsapp_ready() else "WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID missing (optional channel)")
     row("Telegram", config.has("TELEGRAM_BOT_TOKEN"),
         "Bot token set" + (" and your chat is connected" if p.get("telegram") else ", your chat is not connected yet")
         if config.has("TELEGRAM_BOT_TOKEN") else "TELEGRAM_BOT_TOKEN missing")
@@ -1547,15 +1552,10 @@ def page_check():
     if not p["email"]:
         st.caption("Save your profile in the sidebar to enable the email test, then connect Telegram there.")
 
-    t1, t2, t3 = st.columns(3)
+    t1, _ = st.columns([1, 3])
     if t1.button("Send test to Teams", width="stretch", disabled=not p.get("teams")):
         try:
             st.success(channels.send_teams(p["teams"], channels.teams_test_card()))
-        except Exception as exc:
-            st.error(str(exc))
-    if t2.button("Send test WhatsApp", width="stretch", disabled=not p.get("wa")):
-        try:
-            st.success(channels.send_whatsapp(p["wa"], "Connection test", "WhatsApp delivery works.", ""))
         except Exception as exc:
             st.error(str(exc))
 
@@ -1604,21 +1604,36 @@ def page_workflow():
 
 # ------------------------------------------------------------------ run
 gate()
-navigation = st.navigation({
-    "Research": [
-        st.Page(page_chat, title="Ask the research", icon=":material/forum:", url_path="ask", default=True),
-        st.Page(page_claim, title="Claim check", icon=":material/fact_check:", url_path="claim-check"),
-        st.Page(page_kb, title="Knowledge base", icon=":material/menu_book:", url_path="knowledge-base"),
-    ],
-    "Briefings": [
-        st.Page(page_automations, title="Automations", icon=":material/schedule_send:", url_path="automations"),
-        st.Page(page_log, title="Delivery log", icon=":material/inbox:", url_path="delivery-log"),
-    ],
-    "Team": [
-        st.Page(page_workflow, title="Workflow", icon=":material/account_tree:", url_path="workflow"),
+PAGES = {
+    "main": [
+        st.Page(page_automations, title="Automations", icon=":material/schedule_send:", url_path="automations", default=True),
+        st.Page(page_research, title="Ask the research", icon=":material/forum:", url_path="research"),
         st.Page(page_analytics, title="Analytics", icon=":material/insights:", url_path="analytics"),
+    ],
+    "control": [
+        st.Page(page_kb, title="Knowledge base", icon=":material/menu_book:", url_path="knowledge-base"),
+        st.Page(page_log, title="Delivery log", icon=":material/inbox:", url_path="delivery-log"),
+        st.Page(page_workflow, title="Workflow", icon=":material/account_tree:", url_path="workflow"),
         st.Page(page_check, title="System check", icon=":material/settings:", url_path="system-check"),
     ],
-})
+}
+
+
+def nav_sidebar(current):
+    """Everyday pages on top; the pages for checking the system sit in a collapsed section."""
+    with st.sidebar:
+        st.markdown('<div class="rm-side">Menu</div>', unsafe_allow_html=True)
+        for page in PAGES["main"]:
+            st.page_link(page)
+        inside = any(current.url_path == page.url_path for page in PAGES["control"])
+        with st.expander("Behind the scenes", icon=":material/tune:", expanded=inside):
+            st.caption("Sources, delivery log, backend workflow and system status.")
+            for page in PAGES["control"]:
+                st.page_link(page)
+        st.divider()
+
+
+navigation = st.navigation(PAGES["main"] + PAGES["control"], position="hidden")
+nav_sidebar(navigation)
 profile_sidebar()
 navigation.run()

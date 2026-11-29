@@ -12,7 +12,7 @@ FORMATS = {
     "onepager": "Meeting one-pager (PDF)",
     "linkedin": "LinkedIn post draft",
 }
-CHANNELS = {"email": "Email", "telegram": "Telegram", "teams": "Microsoft Teams", "whatsapp": "WhatsApp"}
+CHANNELS = {"email": "Email", "telegram": "Telegram", "teams": "Microsoft Teams"}
 
 GROUNDING = """You are RetailMind AI, a research assistant for senior marketing leaders at REWE Group, a German grocery retailer.
 Your audience is experienced and short on time. Write in clear, precise business English.
@@ -207,7 +207,7 @@ def parse_automation(text: str, available_topics: list) -> dict:
         "You turn a request for a recurring delivery into JSON. Output ONLY a JSON object with these keys:\n"
         f'"topics": list, chosen only from {json.dumps(available_topics)} (empty list means all topics),\n'
         '"format": one of "report", "insights", "onepager" (a one page PDF for a meeting), "linkedin",\n'
-        '"channel": one of "email", "telegram", "teams", "whatsapp" (Microsoft Teams means "teams"; messenger, chat or phone without a name mean "telegram"; LinkedIn post drafts default to "email"),\n'
+        '"channel": one of "email", "telegram", "teams" (Microsoft Teams means "teams"; messenger, chat or phone without a name mean "telegram"; LinkedIn post drafts default to "email"),\n'
         '"freq_type": one of "daily", "every_n_days", "weekly",\n'
         '"interval_days": integer, only for every_n_days,\n'
         '"weekday": integer 0 to 6 where 0 is Monday, only for weekly,\n'

@@ -71,21 +71,17 @@ WORKFLOWS = {
              "sub": "Switch", "tool": "Python",
              "what": "Sends the briefing to the channel the reader chose. If Telegram is not connected, it falls back to email.",
              "code": "engine.deliver()"},
-            {"id": "email", "x": 8, "y": -1.5, "kind": "output", "icon": "mail", "title": "Email",
+            {"id": "email", "x": 8, "y": -1, "kind": "output", "icon": "mail", "title": "Email",
              "sub": "Gmail SMTP", "tool": "Gmail (SMTP)",
              "what": "Sends the HTML email with share buttons; the meeting one-pager goes along as a PDF.",
              "code": "channels.send_email()"},
-            {"id": "telegram", "x": 8, "y": -0.5, "kind": "output", "icon": "send", "title": "Telegram",
+            {"id": "telegram", "x": 8, "y": 0, "kind": "output", "icon": "send", "title": "Telegram",
              "sub": "Bot API", "tool": "Telegram Bot API", "what": "Sends the message to the reader's connected Telegram chat.",
              "code": "channels.send_telegram()"},
-            {"id": "teams", "x": 8, "y": 0.5, "kind": "output", "icon": "teams", "title": "Microsoft Teams",
+            {"id": "teams", "x": 8, "y": 1, "kind": "output", "icon": "teams", "title": "Microsoft Teams",
              "sub": "Workflows webhook", "tool": "Microsoft Teams Workflows",
              "what": "Posts the briefing as an Adaptive Card into the channel the reader connected.",
              "code": "channels.send_teams()"},
-            {"id": "whatsapp", "x": 8, "y": 1.5, "kind": "output", "icon": "phone", "title": "WhatsApp",
-             "sub": "Meta Cloud API", "tool": "WhatsApp Cloud API",
-             "what": "Sends the approved template with topic and key message, plus a button to the full briefing.",
-             "code": "channels.send_whatsapp()"},
             {"id": "log", "x": 9, "y": 0, "kind": "data", "icon": "list", "title": "Log delivery",
              "sub": "Supabase", "tool": "Supabase (Postgres)",
              "what": "Stores the result, sets the next send time and keeps the text for the Delivery log.",
@@ -97,8 +93,8 @@ WORKFLOWS = {
         ],
         "edges": [["cron", "actions"], ["actions", "due"], ["due", "kb"], ["manual", "kb"], ["kb", "claude", "studies"],
                   ["claude", "check"], ["check", "layout", "citations"], ["layout", "switch"],
-                  ["switch", "email"], ["switch", "telegram"], ["switch", "teams"], ["switch", "whatsapp"],
-                  ["email", "log"], ["telegram", "log"], ["teams", "log"], ["whatsapp", "log"],
+                  ["switch", "email"], ["switch", "telegram"], ["switch", "teams"],
+                  ["email", "log"], ["telegram", "log"], ["teams", "log"],
                   ["log", "analytics"]],
     },
     "ask": {
@@ -188,7 +184,7 @@ def live_stats(interactions: list, deliveries: list, subs: list) -> dict:
     sent = [d for d in deliveries if d.get("status") == "sent"]
     rated = [r for r in interactions if r.get("rating")]
     avg = sum(r["rating"] for r in rated) / len(rated) if rated else None
-    by_channel = {c: sum(1 for s in subs if s.get("channel") == c) for c in ("email", "telegram", "teams", "whatsapp")}
+    by_channel = {c: sum(1 for s in subs if s.get("channel") == c) for c in ("email", "telegram", "teams")}
     kb_label = f"{len(arts)} studies · {len(kb.topics())} topics"
     rating_label = f"{_n(len(rated), 'rating')} · ⌀ {avg:.1f}" if avg else "no ratings yet"
     common = {"kb": kb_label, "claude": llm.model_name()}
@@ -197,7 +193,7 @@ def live_stats(interactions: list, deliveries: list, subs: list) -> dict:
                      "cron": f"last run {_local(sched[0]['created_at'])}" if sched else "no scheduled run yet",
                      "due": _n(len(subs), "automation"),
                      "email": _n(by_channel["email"], "automation"), "telegram": _n(by_channel["telegram"], "automation"),
-                     "teams": _n(by_channel["teams"], "automation"), "whatsapp": _n(by_channel["whatsapp"], "automation"),
+                     "teams": _n(by_channel["teams"], "automation"),
                      "log": f"{len(week)} in 7 days" + (f" · {round(100 * len(sent) / len(deliveries))}% ok" if deliveries else ""),
                      "analytics": rating_label},
         "ask": {**common, "store": _n(sum(1 for r in interactions if r.get("kind") == "chat"), "answer") + " stored",
@@ -255,7 +251,7 @@ def run_values(workflow: str, r: dict) -> dict:
         manual = r.get("trigger") == "manual"
         skip += ["cron", "actions", "due"] if manual else ["manual"]
         channel = r.get("channel") or "email"
-        skip += [c for c in ("email", "telegram", "teams", "whatsapp") if c != channel]
+        skip += [c for c in ("email", "telegram", "teams") if c != channel]
         v["manual" if manual else "cron"] = {"Started": _local(r.get("created_at")), "Trigger": "Send now" if manual else "Schedule"}
         v["kb"] = {"Topics": topics, "Studies": "; ".join(cites) or "none"}
         v["claude"] = {**claude, "Format": llm.FORMATS.get(r.get("format"), r.get("format") or "")}
@@ -490,9 +486,9 @@ def _epoch_ms(ts) -> int:
 def automation_state(sub: dict, last: dict = None, live_step: str = None, live_since: int = 0) -> dict:
     """Which steps of this automation are done, running or failed. live_step comes from a run in this session,
     last is the newest delivery row of the automation (also written live by the scheduler on GitHub)."""
-    channel = sub.get("channel") if sub.get("channel") in ("telegram", "teams", "whatsapp") else "email"
-    if channel == "whatsapp" and not sub.get("wa_number") and str(sub.get("whatsapp") or "").lstrip("-").isdigit():
-        channel = "telegram"  # old automations
+    from .engine import effective_channel
+
+    channel = effective_channel(sub)
     now = schedule.now_utc()
     if live_step:
         trigger, status, step, since = "manual", "running", live_step, live_since
@@ -539,7 +535,7 @@ def automation_labels(sub: dict) -> dict:
     nxt = schedule.local_str(sub.get("next_run_at")) if sub.get("active") else "paused"
     return {"cron": f"next {nxt}", "due": "this automation", "kb": topics, "claude": llm.FORMATS.get(sub.get("format"), ""),
             "email": "your inbox", "telegram": "your Telegram chat", "teams": "your Teams channel",
-            "whatsapp": "your WhatsApp", "manual": "button below"}
+            "manual": "button below"}
 
 
 def build_live_html(sub: dict, state: dict, dark: bool) -> str:
