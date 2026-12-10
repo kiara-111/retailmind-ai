@@ -1,7 +1,12 @@
 """Runs one automation: pick articles, let the model write, deliver, log."""
+from datetime import timedelta
+
 from . import brief, channels, kb, llm, schedule, store
 
 FOCUS_COUNT = {"report": 3, "onepager": 3, "insights": 2, "linkedin": 1}
+# A scheduled send that failed because a channel was briefly unreachable stays due for this long,
+# so the next scheduler runs try it again instead of skipping it until the next regular date.
+RETRY_WINDOW = timedelta(minutes=45)
 
 
 def pick_focus(sub: dict) -> tuple:
@@ -103,7 +108,10 @@ def deliver(sub: dict, piece: dict, step=_noop) -> str:
             result = channels.send_telegram(sub.get("whatsapp", ""), f"{head}{text}\n\n*{label}*\n{lines}\n\n{channels.AI_NOTE}")
             pdf = _pdf(sub, piece)
             if pdf:
-                channels.send_telegram_document(sub.get("whatsapp", ""), pdf[0], pdf[1], "Meeting one-pager (PDF)")
+                try:
+                    channels.send_telegram_document(sub.get("whatsapp", ""), pdf[0], pdf[1], "Meeting one-pager (PDF)")
+                except Exception as exc:  # the briefing itself already arrived; a retry would send it twice
+                    result += f" (PDF could not be attached: {str(exc)[:150]})"
             return result
         if channel == "teams":
             if piece.get("brief"):
@@ -122,6 +130,14 @@ def deliver(sub: dict, piece: dict, step=_noop) -> str:
     return _email(sub, piece)
 
 
+def _still_in_window(sub: dict) -> bool:
+    """True while the planned send time is less than RETRY_WINDOW ago."""
+    try:
+        return schedule.now_utc() - schedule.parse(sub["next_run_at"]) <= RETRY_WINDOW
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 STEP_TITLES = {"kb": "Pick studies", "claude": "Write briefing", "check": "Evidence check", "layout": "Build layout",
                "switch": "Route by channel", "email": "Email", "telegram": "Telegram", "teams": "Microsoft Teams",
                "log": "Log delivery"}
@@ -132,6 +148,7 @@ def run(sub: dict, trigger: str = "schedule", progress=None) -> dict:
     progress(step) is called at every step; the current step is also written to the delivery row,
     so the app can show scheduled runs live as well."""
     piece, status, detail = None, "sent", ""
+    retry_later = False
     current = {"step": "kb"}
     run_id = None
     try:
@@ -159,6 +176,7 @@ def run(sub: dict, trigger: str = "schedule", progress=None) -> dict:
     except Exception as exc:  # one failing automation must not stop the others
         status = "failed"
         detail = f"{STEP_TITLES.get(current['step'], 'Run')}: {str(exc)[:380]}"
+        retry_later = trigger == "schedule" and isinstance(exc, channels.TemporaryDeliveryError) and _still_in_window(sub)
 
     if piece:
         piece["trace"].update(channel=llm.CHANNELS.get(effective_channel(sub), sub["channel"]), delivery=detail, status=status)
@@ -166,7 +184,9 @@ def run(sub: dict, trigger: str = "schedule", progress=None) -> dict:
     if status == "sent":
         changes["covered_ids"] = piece["covered"]
         changes["last_run_at"] = schedule.iso(schedule.now_utc())
-    if trigger == "schedule":
+    if trigger == "schedule" and retry_later:
+        detail += " Will try again at the next scheduler run."
+    elif trigger == "schedule":
         changes["next_run_at"] = schedule.iso(schedule.next_run(sub))
     if changes and sub.get("id"):
         store.update_subscription(sub["id"], changes)
