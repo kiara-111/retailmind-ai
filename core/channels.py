@@ -4,6 +4,7 @@ import hashlib
 import html
 import re
 import smtplib
+import time
 from email.message import EmailMessage
 from urllib.parse import quote, urlencode, urlparse
 
@@ -18,6 +19,35 @@ DISCLAIMER = "RetailMind AI is a student prototype (CBS International Business S
 
 class TelegramNotConnected(RuntimeError):
     """The person has not connected their Telegram chat to the bot yet."""
+
+
+class TemporaryDeliveryError(RuntimeError):
+    """The channel could not be reached for a moment (connection dropped, server busy).
+    Worth trying again later, unlike a missing setup or a wrong address."""
+
+
+RETRY_WAITS = (3, 8)  # seconds to wait before the 2nd and the 3rd attempt
+
+
+def _hide_token(text: str) -> str:
+    """Error texts from requests can contain the full URL, and the Telegram URL holds the bot token."""
+    return re.sub(r"/bot[^/\s]+/", "/bot***/", text)
+
+
+def _post(url: str, **kwargs) -> requests.Response:
+    """requests.post with up to 3 attempts when the connection drops or the server is busy (429 or 5xx)."""
+    attempts = len(RETRY_WAITS) + 1
+    for attempt in range(attempts):
+        try:
+            r = requests.post(url, **kwargs)
+            if r.status_code != 429 and r.status_code < 500:
+                return r
+            problem = f"server busy (status {r.status_code})"
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            problem = _hide_token(str(exc))[:200]
+        if attempt < attempts - 1:
+            time.sleep(RETRY_WAITS[attempt])
+    raise TemporaryDeliveryError(f"not reachable after {attempts} attempts: {problem}")
 
 
 def linkedin_share_url(text: str) -> str:
@@ -162,7 +192,7 @@ def _tg(method: str, **params):
     token = config.get("TELEGRAM_BOT_TOKEN")
     if not token:
         raise RuntimeError("Telegram is not configured (TELEGRAM_BOT_TOKEN missing).")
-    r = requests.post(f"https://api.telegram.org/bot{token}/{method}", json=params, timeout=30)
+    r = _post(f"https://api.telegram.org/bot{token}/{method}", json=params, timeout=30)
     try:
         data = r.json()
     except ValueError:
@@ -236,7 +266,7 @@ def send_telegram_document(chat_id: str, filename: str, data: bytes, caption: st
     token = config.get("TELEGRAM_BOT_TOKEN")
     if not chat_id or not str(chat_id).lstrip("-").isdigit():
         raise TelegramNotConnected("Telegram is not connected yet.")
-    r = requests.post(f"https://api.telegram.org/bot{token}/sendDocument",
+    r = _post(f"https://api.telegram.org/bot{token}/sendDocument",
                       data={"chat_id": chat_id, "caption": caption[:1000]},
                       files={"document": (filename, data, "application/pdf")}, timeout=60)
     if not r.ok or not r.json().get("ok"):
@@ -267,7 +297,7 @@ def send_teams(webhook_url: str, card: dict) -> str:
     url = check_teams_url(webhook_url)
     payload = {"type": "message", "attachments": [
         {"contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": None, "content": card}]}
-    r = requests.post(url, json=payload, timeout=30)
+    r = _post(url, json=payload, timeout=30)
     if r.status_code not in (200, 201, 202):
         raise RuntimeError(f"Teams answered with status {r.status_code}: {r.text[:200]}")
     return "Posted to Microsoft Teams"
